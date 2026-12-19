@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Fit Studio · 健身焚诀</title>
+  <link rel="stylesheet" href="css/style.css?v=27">
+  <link rel="stylesheet" href="css/workout-update.css?v=27">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#05080d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fit Studio">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+</head>
+<body>
+<div class="status-bar" id="statusBar" role="status"></div>
+<div class="ios-hint" id="iosHint">
+  <span>📲 点 Safari 底部「分享」→「添加到主屏幕」，即可像 App 一样全屏离线使用；请定期导出备份。</span>
+  <button class="status-close" id="iosHintClose" title="不再提示">✕</button>
+</div>
+<div class="app">
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-dot"></span>Fit Studio<span class="logo-sub">健身焚诀</span></div>
+    <div class="profile-switch">
+      <div class="av" id="profileAv">我</div>
+      <select id="profileSel" title="切换档案"></select>
+      <button class="add-profile" id="btnAddProfile" title="新建档案">＋</button>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" data-page="train"><span class="nav-ico">▦</span>本周训练</button>
+      <button class="nav-item" data-page="plan"><span class="nav-ico">◔</span>训练计划</button>
+      <button class="nav-item" data-page="library"><span class="nav-ico">☰</span>动作库</button>
+      <button class="nav-item" data-page="equipment"><span class="nav-ico">▤</span>器械入门</button>
+      <button class="nav-item" data-page="advisor"><span class="nav-ico">◇</span>训练计划助手</button>
+      <button class="nav-item" data-page="diet"><span class="nav-ico">◍</span>饮食方案</button>
+      <button class="nav-item" data-page="dorm" id="navDorm"><span class="nav-ico">⌂</span>宿舍补充</button>
+      <button class="nav-item" data-page="knee" id="navKnee"><span class="nav-ico">✚</span>膝盖养护</button>
+      <button class="nav-item" data-page="quiz" id="navQuiz" style="display:none"><span class="nav-ico">✎</span>健身问卷</button>
+      <button class="nav-item" data-page="track"><span class="nav-ico">↗</span>数据记录</button>
+      <button class="nav-item" data-page="guide"><span class="nav-ico">?</span>使用指南</button>
+      <button class="nav-item" data-page="sync"><span class="nav-ico">☁</span>账号与同步</button>
+    </nav>
+    <div class="side-card">
+      <div class="side-card-title">当前阶段</div>
+      <div class="phase-flex">
+        <div class="ring" id="sideRing"><i id="sideRingNum">1</i></div>
+        <div>
+          <div class="side-phase" id="sidePhase">第1阶段 · 基础适应</div>
+          <div class="side-week" id="sideWeek">第 1 / 12 周</div>
+        </div>
+      </div>
+    </div>
+    <div class="side-profile" id="sideProfileBox">
+      <div class="profile-row"><span>最近体重</span><b><span id="sideWeight">—</span>kg</b></div>
+      <div class="profile-row"><span>示例计划</span><b>篮球 · 12 周</b></div>
+      <div class="profile-row"><span>个人计划</span><b>新建档案填问卷</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区域 ============ -->
+  <main class="main">
+    <div class="ro-banner" id="roBanner" style="display:none"></div>
+    <div class="ro-banner" id="syncHint" style="display:none"></div>
+    <!-- ===== 页面：本周训练 ===== -->
+    <section class="page active" id="page-train">
+    <header class="training-hero">
+      <div>
+        <p class="training-date" id="sessionDate"></p>
+        <h1 id="sessionTitle">今日训练</h1>
+        <p class="training-lead" id="sessionLead"></p>
+      </div>
+      <div class="training-hero-actions">
+        <button class="btn primary" id="btnStartWorkout" hidden></button>
+        <button class="btn ghost" id="btnTrainingProfile" type="button">切换档案</button>
+      </div>
+      <div class="training-meter" id="trainingMeter" hidden>
+        <progress id="trainingProgress" aria-label="动作完成进度" value="0" max="1"></progress>
+        <span id="sessionProgress"></span>
+      </div>
+    </header>
+    <section class="week-card training-week" aria-label="本周安排">
+      <div class="week-head">
+        <div class="week-title">本周安排 <span class="week-range" id="weekRange"></span></div>
+        <div class="training-week-meta">
+          <button class="btn ghost" id="btnTrainingToday" hidden>回到今天</button>
+          <div class="week-count">力量课 <b id="weekDone">0</b>/<span id="weekTotal">3</span></div>
+        </div>
+      </div>
+      <div class="week-strip" id="weekStrip"></div>
+    </section>
+    <details class="training-detail weekly-review" id="weeklyReview">
+      <summary>每周复盘</summary>
+      <div class="training-detail-body">
+        <div class="review-navigation" aria-label="选择复盘周">
+          <button class="btn ghost" id="reviewPrev" type="button">上一周</button>
+          <strong id="reviewRange" aria-live="polite"></strong>
+          <button class="btn ghost" id="reviewNext" type="button">下一周</button>
+        </div>
+        <div id="reviewSummary"></div>
+        <div id="reviewDays"></div>
+        <div id="reviewProgress"></div>
+      </div>
+    </details>
+    <div class="training-grid">
+    <div class="training-primary">
+      <section class="session-card" aria-labelledby="sessionListTitle">
+        <div class="session-head">
+          <h2 id="sessionListTitle">训练清单</h2>
+          <div class="training-list-tools">
+            <button class="btn ghost" id="btnTrainingPrep">热身器械</button>
+            <button class="btn ghost" id="btnSchedule" title="取消 / 改期 / 与本周某天互换">⇄ 换日/改期</button>
+            <button class="btn ghost" id="btnPlanAdvisor" type="button">调整训练计划</button>
+            <button class="btn ghost" id="btnManualRest">休息计时</button>
+            <button class="btn ghost" id="btnInjuryWeek" aria-pressed="false" title="切换到以徒手下肢和核心为主的示例课表，请按自身情况选择动作">伤病周</button>
+          </div>
+        </div>
+        <div id="sessionDuration" class="session-duration" hidden>
+          <label for="sessionDurationBudget">今天能练多久？</label>
+          <select id="sessionDurationBudget">
+            <option value="0">完整训练</option>
+            <option value="15">15 分钟</option>
+            <option value="25">25 分钟</option>
+            <option value="35">35 分钟</option>
+            <option value="45">45 分钟</option>
+          </select>
+          <p id="sessionDurationStatus" aria-live="polite"></p>
+        </div>
+        <div class="session-list" id="sessionList"></div>
+        <div class="session-foot"><button class="btn ghost" id="btnFinishDay">标记本次完成</button></div>
+      </section>
+      <details class="training-detail" id="trainingDemo" hidden>
+      <summary>动作示范</summary>
+      <div class="player-card" id="playerCard">
+        <div class="player-top">
+          <div class="player-badge" id="playerBadge">Day A · 动作示范</div>
+          <div class="player-btns">
+            <button class="icon-btn" id="btnSpeed" title="播放速度">1×</button>
+            <button class="icon-btn glow-on" id="btnGlow" title="显示发力肌群">✦</button>
+            <button class="icon-btn play" id="btnPlay" title="暂停/播放">❚❚</button>
+          </div>
+        </div>
+        <div class="player-body">
+          <div class="thumb-col" id="thumbCol"></div>
+          <div class="stage-wrap"><div class="st-grid"></div><div class="st-floor"></div><div class="st-halo"></div><canvas id="stage"></canvas></div>
+        </div>
+        <div class="demo-view" id="mainModes">
+          <button class="btn ghost" type="button" data-view="motion" aria-pressed="true">连续示意</button>
+          <button class="btn ghost" type="button" data-view="side" aria-pressed="false">分解图</button>
+        </div>
+        <label class="demo-scrub">播放进度<input id="mainScrub" type="range" min="0" max="100" value="0"></label>
+        <div id="mainPhases" class="phase-jumps"></div>
+        <div class="player-info">
+          <div class="ex-title-row">
+            <h2 id="exTitle">—</h2>
+            <div class="ex-en" id="exEn"></div>
+          </div>
+          <div class="ex-chips" id="exChips"></div>
+          <div class="ex-muscles" id="exMuscles"></div>
+          <ul class="ex-cues" id="exCues"></ul>
+          <div class="player-actions">
+            <button class="btn ghost" id="btnPrevEx">上一个动作</button>
+            <button class="btn ghost" id="btnNextEx">下一个动作</button>
+          </div>
+        </div>
+      </div>
+
+      </details>
+    </div>
+    <aside class="training-support">
+      <div class="flex-warn" id="flexWarn"></div>
+      <details class="training-detail" id="equipCard">
+        <summary>热身与器械 <span id="gearCount"></span></summary>
+        <div class="training-detail-body">
+          <p class="session-note" id="sessionNote"></p>
+          <div class="warmup" id="warmupBox"></div>
+          <details id="trainingPlates" class="plate-tool">
+            <summary>杠铃配片计算器</summary>
+            <div id="trainingPlateFields"></div>
+          </details>
+          <div id="equipList"></div>
+          <p class="note" id="equipNote"></p>
+        </div>
+      </details>
+      <details class="training-detail" id="coachCard">
+        <summary>教练建议</summary>
+        <div class="training-detail-body">
+          <p class="coach-sub" id="coachSub"></p>
+          <div id="coachList"></div>
+        </div>
+      </details>
+      <div class="tips-card" id="dayTips"></div>
+    </aside>
+    </div>
+    </section>
+
+    <!-- ===== 页面：12周计划 ===== -->
+    <section class="page" id="page-plan">
+      <div id="recurringPlanSummary" class="content-card" hidden></div>
+      <div id="planMe">
+      <div class="page-head"><h2>示例 · 篮球 12 周周期化训练计划</h2><p>增肌 × 篮球表现 · 后卫专项 · 膝盖友好进阶</p></div>
+      <div class="phase-grid">
+        <div class="phase-card" data-phase="1">
+          <div class="phase-tag">第 1–4 周</div><h3>基础适应 + 肌肥大</h3>
+          <ul><li>3组 × 10–12次 · RPE 6–7</li><li>组间休息 90 秒</li><li>学动作模式：蹲 / 髋铰链 / 推 / 拉</li><li>跳跃只练落地缓冲 + 踝弹跳</li><li>第 4 周减量（组数−1，RPE−2）</li></ul>
+          <div class="phase-goal">目标：动作标准、肌腱适应、体重 +1kg</div>
+        </div>
+        <div class="phase-card" data-phase="2">
+          <div class="phase-tag">第 5–8 周</div><h3>最大力量</h3>
+          <ul><li>主项 4组 × 6–8次 · RPE 7–8</li><li>组间休息 2–3 分钟</li><li>副项保持 8–12 次增肌区间</li><li>加入低箱登阶发力、壶铃摆荡提速</li><li>第 8 周减量</li></ul>
+          <div class="phase-goal">目标：主项重量 +15–25%，对抗不吃亏</div>
+        </div>
+        <div class="phase-card" data-phase="3">
+          <div class="phase-tag">第 9–12 周</div><h3>力量 → 爆发转化</h3>
+          <ul><li>主项 4组 × 5次 · RPE 8（不磨次）</li><li>爆发动作放训练开头：摆荡 / 登阶跳</li><li>踝弹跳进阶为低幅度连续跳</li><li>第 12 周测试：纵跳摸高 / 主项 5RM</li><li>测试后回到第 1 阶段加重循环</li></ul>
+          <div class="phase-goal">目标：启动更快、弹跳更高、赛季可用</div>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>每周模板（与篮球训练兼容）</h3>
+        <table class="tbl">
+          <tr><th>周一</th><th>周二</th><th>周三</th><th>周四</th><th>周五</th><th>周六</th><th>周日</th></tr>
+          <tr><td><b class="g">Day C</b><br>全身+爆发</td><td>完全休息<br><span class="dim">课业重</span></td><td>院队训练<br><span class="dim">专项日</span></td><td><b class="y">灵活性</b><br>宿舍 20min</td><td><b class="g">Day A</b><br>下肢力量</td><td><b class="g">Day B</b><br>上肢推拉</td><td>完全休息<br><span class="dim">可练球感</span></td></tr>
+        </table>
+        <p class="note">周三篮球队训运动量大，<b>禁排任何健身</b>；周二/周四课业较重不排健身房，周四放宿舍灵活性恢复。两次下肢课（周五A、周一C）间隔 3 天（≥48 小时）；仅周五+周六两连练（下肢+上肢，肌群不冲突），无三连练。比赛前一天不做下肢大重量和跳跃。<b>这只是默认模板</b>——在"本周训练"页可以随时取消、改期或换日，系统会自动提醒下肢课间隔不足。需要减少抓握负荷时点训练清单上方「伤病周」开关，当周自动换成减少抓握的下肢与核心示例课表。</p>
+      </div>
+
+      <div class="content-card">
+        <h3>加重规则：双重渐进（新手最重要的一条）</h3>
+        <ol class="rules">
+          <li>选一个能标准完成目标次数下限的重量，例如 3×10 就选能干净做 10 次的。</li>
+          <li>每次训练争取多做 1 次，直到所有组都达到次数上限（如 3×12）。</li>
+          <li>达标后下次加重：哑铃 +2kg（每手+1kg），杠铃/器械 +2.5kg，回到次数下限重新爬。</li>
+          <li>RPE 留 2–3 次余量：最后一组做完感觉"还能再做 2 次"就对了。新手不需要练到力竭。</li>
+          <li>连续两次训练同一动作次数倒退 → 检查睡眠和吃饭，必要时提前减量周。</li>
+        </ol>
+      </div>
+
+      <div class="content-card">
+        <h3>后卫专项：为什么这样排</h3>
+        <div class="two-col">
+          <div><h4>速度与变向</h4><p>侧弓步练额状面蹬地力量，农夫行走练躯干刚性（对抗中不散架），踝弹跳练跟腱刚度——这三样直接决定你的第一步和横移。</p></div>
+          <div><h4>弹跳</h4><p>弹跳 = 力量 × 发力速度。前两阶段先堆力量（深蹲模式、髋铰链、提踵），第三阶段用壶铃摆荡和登阶把力量"翻译"成爆发力。膝盖有旧不适，跳跃从低冲击的踝弹跳起步，全程无痛才进阶。</p></div>
+          <div><h4>对抗</h4><p>上肢推拉 + 核心抗旋转让你在突破和卡位时顶得住人。增肌靠吃够（见饮食方案），不靠把训练拖到两小时。</p></div>
+          <div><h4>体能</h4><p>篮球本身就是最好的专项体能课。健身房不额外堆有氧，把恢复留给球场。周二完全休息，睡够 8 小时比多练一次更有用。</p></div>
+        </div>
+      </div>
+      </div><!-- /planMe -->
+      <div id="planCustom" style="display:none"></div>
+    </section>
+
+    <!-- ===== 页面：动作库 ===== -->
+    <section class="page" id="page-library">
+      <div class="page-head"><h2>动作库</h2><p>点击卡片查看连续示意、三视角分解图与要点 · 共 <span id="libCount"></span> 个动作</p></div>
+      <div class="lib-search">
+        <input type="search" id="libSearch" placeholder="搜索动作 / 英文名 / 肌群 / 器械，如：深蹲 squat 臀 哑铃" autocomplete="off">
+        <button class="btn ghost" id="libSearchClear" title="清空搜索">✕</button>
+      </div>
+      <div class="lib-filter" id="libFilter"></div>
+      <div class="lib-empty" id="libEmpty" style="display:none"></div>
+      <div class="lib-grid" id="libGrid"></div>
+    </section>
+
+    <!-- ===== 页面：饮食方案 ===== -->
+    <section class="page" id="page-diet">
+      <div id="dietMe">
+      <div class="page-head"><h2>示例 · 增肌饮食方案（食堂版）</h2><p>篮球训练日示例 · 自定义档案可按问卷生成个人方案</p></div>
+      <div class="macro-grid">
+        <div class="macro-card"><div class="macro-num">2900–3100</div><div class="macro-label">每日热量 kcal</div><div class="macro-sub">比消耗多约 300，慢增肌少长 fat</div></div>
+        <div class="macro-card"><div class="macro-num">130–145g</div><div class="macro-label">蛋白质 (2g/kg)</div><div class="macro-sub">每餐 30–40g，分 4–5 次吃</div></div>
+        <div class="macro-card"><div class="macro-num">330–380g</div><div class="macro-label">碳水 (5g/kg)</div><div class="macro-sub">米饭面条别省，篮球+力量全靠它</div></div>
+        <div class="macro-card"><div class="macro-num">75–85g</div><div class="macro-label">脂肪</div><div class="macro-sub">正常炒菜+坚果即可，不必刻意</div></div>
+      </div>
+      <div class="content-card">
+        <h3>一日食谱模板（食堂示例）</h3>
+        <table class="tbl diet-tbl">
+          <tr><th>餐次</th><th>怎么点</th><th>蛋白质估算</th></tr>
+          <tr><td><b>早餐</b><br><span class="dim">7:00–8:30</span></td><td>2个肉包或1碗大排面 + <b>2个鸡蛋</b> + 1盒牛奶(250ml) + 豆浆</td><td>~30g</td></tr>
+          <tr><td><b>午餐</b><br><span class="dim">11:30–12:30</span></td><td>米饭 1.5–2 两起 + <b>大荤一份</b>（鸡腿/牛肉/鱼/大排）+ 半荤（番茄炒蛋/麻婆豆腐）+ 绿叶菜</td><td>~40g</td></tr>
+          <tr><td><b>训练后</b><br><span class="dim">练完30–60min</span></td><td><b>蛋白粉 1 勺</b>(约25g蛋白) 用水或牛奶冲 + 1根香蕉或面包</td><td>~25–33g</td></tr>
+          <tr><td><b>晚餐</b><br><span class="dim">17:30–18:30</span></td><td>同午餐结构：主食 + 大荤 + 豆制品 + 蔬菜；训练日主食再加半两</td><td>~35g</td></tr>
+          <tr><td><b>睡前</b><br><span class="dim">22:30前</span></td><td>1盒牛奶或无糖酸奶 + 一小把坚果（核桃/巴旦木）</td><td>~10g</td></tr>
+        </table>
+        <p class="note">合计约 140g 蛋白质。食堂打菜口诀：<b>每餐先找肉，再找蛋和豆，米饭管够，蔬菜占半盘。</b></p>
+      </div>
+      <div class="two-col-cards">
+        <div class="content-card">
+          <h3>蛋白粉怎么买怎么用</h3>
+          <ul class="rules">
+            <li>买<b>乳清蛋白 (Whey)</b> 即可，国产大牌基础款就行，看营养成分表：每 100g 蛋白质含量 ≥70g 的才合格。</li>
+            <li>它是"补差额"的：哪天食堂肉吃少了就补一勺，吃够了可以不喝。不是神药，也不伤肾（健康人）。</li>
+            <li>训练日练后一勺最方便；非训练日随餐或加餐喝。</li>
+            <li>可选：<b>肌酸一水合物</b>每天 3–5g（几十块一大罐），对力量和爆发有实打实的帮助，学生党性价比最高的补剂之一。体重会先+1kg左右水分，正常。</li>
+          </ul>
+        </div>
+        <div class="content-card">
+          <h3>执行与调整</h3>
+          <ul class="rules">
+            <li><b>每周固定时间称重</b>（早起空腹排便后），取 7 天平均值，记录到"数据记录"页。</li>
+            <li>连续 2 周平均体重没涨 → 每天加 150–200 kcal（≈多半两米饭+1个蛋）。</li>
+            <li>每周涨超过 0.5kg → 略减主食，长太快多是脂肪。</li>
+            <li>每天喝水 2–3L，打球日再加 500ml–1L，出汗多补点电解质/淡盐水。</li>
+            <li>奶茶炸鸡可以有，但一周别超过 2 次——它们挤占的是蛋白质和微量元素的额度。</li>
+            <li>睡眠 7.5–9 小时。熬夜打球/开黑是增肌最大的敌人，没有之一。</li>
+          </ul>
+        </div>
+      </div>
+      </div><!-- /dietMe -->
+      <div id="dietCustom" style="display:none"></div>
+    </section>
+
+    <!-- ===== 页面：宿舍补充 ===== -->
+    <section class="page" id="page-dorm">
+      <div class="page-head"><h2>宿舍补充训练</h2><p>弹力带 · 握力器 · 泡沫轴 —— 定位是"补充"，不替代健身房，每次 15–20 分钟</p></div>
+      <details class="content-card extra-time"><summary>分项倒计时与记录</summary><div id="dormTimers"></div></details>
+      <div class="content-card">
+        <h3>周四灵活性日（20 分钟，跟着做）</h3>
+        <table class="tbl">
+          <tr><th>顺序</th><th>内容</th><th>量</th><th>目的</th></tr>
+          <tr><td>1</td><td>泡沫轴放松：股四头肌 → 小腿 → 上背</td><td>每部位 60–90 秒</td><td>降低肌张力，缓解一周疲劳</td></tr>
+          <tr><td>2</td><td>弹力带面拉 / 扩胸（点动作库看示范）</td><td>2×15</td><td>肩后侧健康，投篮肩不酸</td></tr>
+          <tr><td>3</td><td>死虫式（核心，膝盖零压力）</td><td>2×8/侧</td><td>躯干稳定，对抗不散架</td></tr>
+          <tr><td>4</td><td>靠墙静蹲（膝盖养护，见膝盖页）</td><td>3×30–45秒</td><td>股四头肌等长，髌腱友好</td></tr>
+          <tr><td>5</td><td>拉伸：髋屈肌 / 腘绳肌 / 小腿，各 30 秒×2</td><td>5 分钟</td><td>后卫步幅与踝背屈活动度</td></tr>
+        </table>
+      </div>
+      <div class="two-col-cards">
+        <div class="content-card">
+          <h3>弹力带：还能这么用</h3>
+          <ul class="rules">
+            <li><b>训练前激活（健身房也能带）</b>：侧向带阻行走 2×10步/侧 + 带阻臀桥 2×15，唤醒臀中肌，膝盖更稳。</li>
+            <li><b>面拉 / 扩胸</b>：门缝固定或踩在脚下，2×15–20，练肩袖和上背，抵消卧推和投篮的前侧紧张。</li>
+            <li><b>带阻终端伸膝 (TKE)</b>：带子绕膝后固定在前，站立位把膝盖从微屈蹬直，3×15，髌腱康复经典动作。</li>
+            <li>宿舍加练原则：只做<b>低疲劳</b>的激活/康复类，不做力竭训练——恢复资源要留给健身房和球场。</li>
+          </ul>
+        </div>
+        <div class="content-card">
+          <h3>握力器 + 泡沫轴</h3>
+          <ul class="rules">
+            <li><b>握力器</b>：每天碎片时间 3×15–20/手，慢捏慢放。后卫抢断、抓球、控球都吃握力；农夫行走本身也在练。</li>
+            <li>手腕/前臂酸胀就停，别天天练到力竭，肌腱恢复比肌肉慢。</li>
+            <li><b>泡沫轴</b>：训练后或睡前滚股四头肌、小腿、上背各 60–90 秒，酸痛点停留 20–30 秒深呼吸。</li>
+            <li><b>避开</b>：膝盖正前方髌骨、下腰腰椎段、关节骨面——滚肌肉肚，不滚骨头和关节。</li>
+            <li>泡沫轴是"感觉更好+短期活动度"，不是治疗。膝盖滚动后更痛就停，见膝盖养护页。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 页面：膝盖养护 ===== -->
+    <section class="page" id="page-knee">
+      <div class="page-head"><h2>膝盖养护协议</h2><p>如有膝盖不适， 这一页的规则优先级高于任何训练计划</p></div>
+      <details class="content-card extra-time"><summary>分项倒计时与记录</summary><div id="kneeTimers"></div></details>
+      <div class="content-card knee-rules">
+        <h3>疼痛红绿灯（每次训练自查）</h3>
+        <div class="traffic">
+          <div class="t-item green"><b>绿灯 0–2/10</b><p>轻微酸胀，热身后消失 → 正常练。</p></div>
+          <div class="t-item yellow"><b>黄灯 3–4/10</b><p>训练中明显不适但不加重 → 减重量 30%、减幅度，改做等长（靠墙静蹲）。次日晨起无肿胀才算过关。</p></div>
+          <div class="t-item red"><b>红灯 ≥5/10 或肿胀/打软/卡住</b><p>立即停止该动作。反复出现 → 去校医院或运动医学科检查，别硬扛。本计划不能替代诊断。</p></div>
+        </div>
+      </div>
+      <div class="two-col-cards">
+        <div class="content-card">
+          <h3>每周必做（护膝四件套）</h3>
+          <ul class="rules">
+            <li><b>靠墙静蹲</b> 3–5×30–45秒，膝角 60–90°（不痛的角度），每天或隔天做。等长收缩对髌腱疼痛有即时镇痛+长期强化作用。</li>
+            <li><b>提踵</b>（直膝+屈膝各一种）3×12–15：小腿是膝盖的第一道减震器，后卫必练。</li>
+            <li><b>臀中肌激活</b>：弹力带侧走 2×10步/侧，防止落地膝盖内扣。</li>
+            <li><b>罗马尼亚硬拉</b>照常练：强壮的腘绳肌是膝盖的"后侧保险丝"。</li>
+          </ul>
+        </div>
+        <div class="content-card">
+          <h3>跳跃进阶阶梯（无痛才升级）</h3>
+          <ul class="rules">
+            <li>第1级：落地缓冲练习——踮脚轻落，屈髋屈膝"静音落地"，2×8。</li>
+            <li>第2级：踝弹跳 Pogo（膝微屈、幅度小、触地快），2×15–20秒。</li>
+            <li>第3级：低箱登阶发力（15–20cm），3×6/侧。</li>
+            <li>第4级：连续低幅纵跳 / 跳箱（第9周后且前三级全程无痛）。</li>
+            <li>每级至少稳定 1–2 周、训练中和次日都无痛才升级；退级不丢人。</li>
+            <li>落地口诀：<b>前脚掌先着地 → 脚跟轻落 → 髋膝踝一起弯 → 膝盖对准第二脚趾</b>。膝盖内扣=立刻减量。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="content-card">
+        <h3>日常注意</h3>
+        <p class="note">打球前做 8–10 分钟动态热身（慢跑→高抬腿→侧滑步→渐进加速），冷启动直接全场对抗是膝盖最大杀手。深蹲/箭步蹲的幅度以"无痛范围"为准，随力量增长自然会加深。如出现关节肿胀、交锁（卡住伸不直）、明显打软腿，先就医再训练。</p>
+      </div>
+    </section>
+
+    <!-- ===== 页面：健身问卷（自定义档案） ===== -->
+    <section class="page" id="page-quiz">
+      <div class="page-head"><h2>健身问卷</h2><p>填完自动生成专属训练计划、饮食方案与12周目标 · 之后可随时修改重新生成（训练记录会保留）</p></div>
+
+      <div class="content-card">
+        <h3>基本信息</h3>
+        <div class="form-row">
+          <label for="qName">称呼</label><input type="text" id="qName" placeholder="你的称呼" style="width:120px">
+          <label>性别</label><select id="qSex"><option value="m">男</option><option value="f">女</option></select>
+          <label>年龄</label><input type="number" id="qAge" min="14" max="70" style="width:70px">
+          <label for="qHeight">身高cm</label><input type="number" id="qHeight" min="140" max="220" style="width:80px">
+          <label for="qWeight">体重kg</label><input type="number" id="qWeight" step="0.5" min="40" max="150" style="width:80px">
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>① 目标与优先级</h3>
+        <div class="qchips" data-group="goals">
+          <label class="qchip"><input type="checkbox" value="hypertrophy"><span>增肌</span></label>
+          <label class="qchip"><input type="checkbox" value="strength"><span>力量</span></label>
+          <label class="qchip"><input type="checkbox" value="fatloss"><span>减脂</span></label>
+          <label class="qchip"><input type="checkbox" value="shape"><span>塑形</span></label>
+          <label class="qchip"><input type="checkbox" value="sport"><span>运动表现</span></label>
+        </div>
+        <div class="form-row"><label>第一优先目标（决定计划风格）</label>
+          <select id="qPrimary">
+            <option value="hypertrophy">增肌</option><option value="strength">力量</option>
+            <option value="fatloss">减脂</option><option value="shape">塑形</option><option value="sport">运动表现</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>② 经验与当前力量水平</h3>
+        <div class="form-row"><label>系统训练年限</label>
+          <select id="qYears"><option value="<1">不到1年</option><option value="1-3">1–3年</option><option value="3-5">3–5年</option><option value="5+">5年以上</option></select>
+        </div>
+        <p class="note">主项最好成绩（1RM，可估算；<b>填0 = 不知道</b>，系统会按体重和年限估算并标注）：</p>
+        <div class="form-row">
+          <label>深蹲</label><input type="number" id="qSquat" min="0" step="2.5" placeholder="kg">
+          <label>卧推</label><input type="number" id="qBench" min="0" step="2.5" placeholder="kg">
+          <label>硬拉</label><input type="number" id="qDeadlift" min="0" step="2.5" placeholder="kg">
+          <label>推举</label><input type="number" id="qOhp" min="0" step="2.5" placeholder="kg">
+          <label>引体最多</label><input type="number" id="qPullups" min="0" placeholder="个">
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>③ 时间与频率习惯</h3>
+        <div class="form-row">
+          <label>每周力量训练</label>
+          <select id="qDays"><option value="2">2天</option><option value="3">3天</option><option value="4">4天</option><option value="5">5天</option><option value="6">6天</option></select>
+          <label>每次时长</label>
+          <select id="qMinutes"><option value="45">45分钟</option><option value="60">60分钟</option><option value="75">75分钟</option><option value="90">90分钟+</option></select>
+        </div>
+        <p class="note">禁排日（课业重/伤病等，可多选）——这些天<b>绝不排力量课</b>，可用天数不足时系统宁可减少课次也不塞进禁排日：</p>
+        <div class="qchips" data-group="blocked">
+          <label class="qchip"><input type="checkbox" value="1"><span>周一</span></label>
+          <label class="qchip"><input type="checkbox" value="2"><span>周二</span></label>
+          <label class="qchip"><input type="checkbox" value="3"><span>周三</span></label>
+          <label class="qchip"><input type="checkbox" value="4"><span>周四</span></label>
+          <label class="qchip"><input type="checkbox" value="5"><span>周五</span></label>
+          <label class="qchip"><input type="checkbox" value="6"><span>周六</span></label>
+          <label class="qchip"><input type="checkbox" value="0"><span>周日</span></label>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>④ 器械与场地</h3>
+        <div class="form-row"><label>主要训练条件</label>
+          <select id="qGym">
+            <option value="full">完整健身房（杠铃+深蹲架+器械）</option>
+            <option value="basic">基础健身房（哑铃+固定器械为主）</option>
+            <option value="home">家庭训练（哑铃/自重/弹力带）</option>
+          </select>
+        </div>
+        <p class="note">家里/宿舍有什么（可多选）：</p>
+        <div class="qchips" data-group="homeEquip">
+          <label class="qchip"><input type="checkbox" value="dumbbell"><span>哑铃</span></label>
+          <label class="qchip"><input type="checkbox" value="band"><span>弹力带</span></label>
+          <label class="qchip"><input type="checkbox" value="pullbar"><span>引体杆</span></label>
+          <label class="qchip"><input type="checkbox" value="kettlebell"><span>壶铃</span></label>
+          <label class="qchip"><input type="checkbox" value="roller"><span>泡沫轴</span></label>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>⑤ 伤病与身体限制</h3>
+        <div class="qchips" data-group="inj">
+          <label class="qchip"><input type="checkbox" value="none"><span>无伤病</span></label>
+          <label class="qchip"><input type="checkbox" value="knee"><span>膝盖</span></label>
+          <label class="qchip"><input type="checkbox" value="shoulder"><span>肩部</span></label>
+          <label class="qchip"><input type="checkbox" value="back"><span>腰背</span></label>
+          <label class="qchip"><input type="checkbox" value="elbow"><span>肘/腕</span></label>
+        </div>
+        <div class="form-row"><label>补充说明</label><input type="text" id="qInjNote" placeholder="如：右膝髌腱炎史、左肩撞击综合征…" style="flex:1;min-width:220px"></div>
+        <p class="note">有伤病时相关动作会自动替换为友好版本，并在每日提示中加入保护规则。<b>疼痛持续请先就医，计划不能替代诊断。</b></p>
+      </div>
+
+      <div class="content-card">
+        <h3>⑥ 饮食与恢复</h3>
+        <div class="form-row">
+          <label>吃饭条件</label>
+          <select id="qEat"><option value="canteen">食堂为主</option><option value="takeout">外卖为主</option><option value="cook">自己做饭</option><option value="mix">混合</option></select>
+          <label>每晚睡眠</label><input type="number" id="qSleep" min="4" max="12" step="0.5" style="width:70px"><span class="dim">小时</span>
+        </div>
+        <p class="note">在用/打算用的补剂（可多选）：</p>
+        <div class="qchips" data-group="supp">
+          <label class="qchip"><input type="checkbox" value="whey"><span>蛋白粉</span></label>
+          <label class="qchip"><input type="checkbox" value="creatine"><span>肌酸</span></label>
+          <label class="qchip"><input type="checkbox" value="none"><span>都不用</span></label>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>⑦ 其他运动习惯</h3>
+        <div class="form-row">
+          <label>运动项目</label>
+          <select id="qSport"><option value="none">无</option><option value="basketball">篮球</option><option value="football">足球</option><option value="running">跑步</option><option value="cycling">骑行</option><option value="other">其他</option></select>
+          <label>强度</label>
+          <select id="qSportLevel"><option value="casual">休闲</option><option value="regular">规律训练</option><option value="team">校队/院队/比赛</option></select>
+        </div>
+        <p class="note">固定在周几（可多选，这些天不排力量课）：</p>
+        <div class="qchips" data-group="sportDays">
+          <label class="qchip"><input type="checkbox" value="1"><span>周一</span></label>
+          <label class="qchip"><input type="checkbox" value="2"><span>周二</span></label>
+          <label class="qchip"><input type="checkbox" value="3"><span>周三</span></label>
+          <label class="qchip"><input type="checkbox" value="4"><span>周四</span></label>
+          <label class="qchip"><input type="checkbox" value="5"><span>周五</span></label>
+          <label class="qchip"><input type="checkbox" value="6"><span>周六</span></label>
+          <label class="qchip"><input type="checkbox" value="0"><span>周日</span></label>
+        </div>
+      </div>
+
+      <div class="session-foot" style="margin-bottom:30px">
+        <button class="btn primary" id="btnSaveQuiz">✓ 生成我的专属计划</button>
+        <span class="flex-hint">生成后可在「训练计划」页查看，随时回来修改重新生成</span>
+      </div>
+    </section>
+
+    <!-- ===== 页面：数据记录 ===== -->
+    <section class="page" id="page-track">
+      <div class="page-head"><h2>数据记录</h2><p>数据保存在本机浏览器 (localStorage)，线上版与本地版各自独立</p></div>
+      <section class="content-card training-heatmap" aria-labelledby="trainingHeatmapTitle">
+        <div class="heatmap-header">
+          <h3 id="trainingHeatmapTitle">训练热力图</h3>
+          <div class="heatmap-month-nav" aria-label="浏览月份" role="group">
+            <button class="btn ghost" id="heatmapPrev" type="button" aria-label="上个月">‹</button>
+            <strong id="heatmapMonth" aria-live="polite"></strong>
+            <button class="btn ghost" id="heatmapNext" type="button" aria-label="下个月">›</button>
+          </div>
+        </div>
+        <p class="heatmap-summary" id="heatmapSummary"></p>
+        <div class="heatmap-layout">
+          <div>
+            <div class="heatmap-grid" id="heatmapGrid" aria-label="月度训练日历" role="group"></div>
+            <ul class="heatmap-legend" aria-label="颜色说明">
+              <li><i class="heatmap-swatch" data-level="0"></i>无记录</li>
+              <li><i class="heatmap-swatch" data-level="1"></i>打卡或 1–3 组</li>
+              <li><i class="heatmap-swatch" data-level="2"></i>4–7 组</li>
+              <li><i class="heatmap-swatch" data-level="3"></i>8–12 组</li>
+              <li><i class="heatmap-swatch" data-level="4"></i>13 组以上</li>
+            </ul>
+          </div>
+          <div class="heatmap-detail" aria-live="polite" aria-atomic="true">
+            <h4 id="heatmapDetailDate"></h4>
+            <p id="heatmapDetailStatus"></p>
+            <ul id="heatmapDetailList"></ul>
+          </div>
+        </div>
+      </section>
+      <section class="content-card" id="exerciseHistory" aria-labelledby="historyTitle">
+        <h3 id="historyTitle">动作历史 <span class="coach-sub">正式组 · 逐次对照</span></h3>
+        <p id="historyEmpty" class="note">在训练页记下第一组后，就能在这里按动作查看每次训练。</p>
+        <div id="historyPanel" hidden>
+          <div class="history-filters">
+            <label>动作<select id="historyExercise"></select></label>
+            <label>训练日期<select id="historyDate"></select></label>
+          </div>
+          <p id="historySummary"></p>
+          <div id="historyBars" aria-label="按训练日期查看正式组数" role="group"></div>
+          <div class="history-days" id="historyDays" aria-live="polite"></div>
+        </div>
+      </section>
+      <div class="content-card backup-card">
+        <h3>数据备份 <span class="coach-sub">BACKUP · 换机 / 清缓存 / 防误删</span></h3>
+        <p class="note" style="margin-top:0">清除站点数据可能丢失未同步的训练。导出 JSON 备份并妥善保管，文件包含个人信息。</p>
+        <div class="session-foot">
+          <button class="btn primary" id="btnExport">⬇ 导出全量备份</button>
+          <button class="btn ghost" id="btnExportCur">⬇ 导出当前档案</button>
+          <button class="btn ghost" id="btnImport">⬆ 导入备份</button>
+          <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+        </div>
+        <div class="backup-info" id="backupInfo"></div>
+      </div>
+      <div class="two-col-cards">
+        <div class="content-card">
+          <h3>体重趋势（目标：每周 +0.25~0.5kg）</h3>
+          <div class="form-row">
+            <input type="number" id="bwInput" step="0.1" min="40" max="120" placeholder="今日体重 kg">
+            <button class="btn primary" id="bwAdd">记录</button>
+          </div>
+          <canvas id="bwChart" height="180"></canvas>
+          <div class="bw-stats" id="bwStats"></div>
+        </div>
+        <div class="content-card">
+          <h3>计划设置</h3>
+          <div class="form-row">
+            <label>计划开始日期</label>
+            <input type="date" id="startDate">
+          </div>
+          <p class="note">12 周周期从这一天起算，周历和阶段徽章会自动更新。中途重置会重新从第 1 周开始。</p>
+          <h3 style="margin-top:18px">主项力量记录</h3>
+          <div class="form-row">
+            <select id="liftSelect"></select>
+            <input type="number" id="liftWeight" step="0.5" placeholder="kg">
+            <input type="number" id="liftReps" placeholder="次">
+            <button class="btn primary" id="liftAdd">记录</button>
+          </div>
+          <div class="lift-log" id="liftLog"></div>
+        </div>
+      </div>
+      <div class="content-card">
+        <h3>1RM 自动校准 <span class="coach-sub">AUTO-CALIBRATION · 来自逐组记录</span></h3>
+        <p class="note" style="margin-top:0">每次记录后，用顶组重量×次数×RPE 反推 1RM（Epley + RPE 余量修正），再做指数平滑，避免单次波动把计划带偏。<b>手动指定的重量永远优先</b>；锁定后不再自动改动。</p>
+        <div id="rmList"></div>
+      </div>
+      <div class="content-card">
+        <h3>训练容量 <span class="coach-sub">VOLUME · 近8周 · 来自逐组记录</span></h3>
+        <div class="vol-stats" id="volStats"></div>
+        <canvas id="volChart" height="220"></canvas>
+        <div class="vol-legend" id="volLegend"></div>
+      </div>
+      <div class="content-card">
+        <h3>阶段测试（第 12 周 & 每轮结束）</h3>
+        <table class="tbl" id="testTbl">
+          <tr><th>项目</th><th>基线（第1周）</th><th>第12周</th><th>变化</th></tr>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== 页面：使用指南 ===== -->
+    <section class="page" id="page-guide">
+      <div class="page-head"><h2>使用指南</h2><p>3 分钟上手 · 练前看计划，练后做记录，建议自动来</p></div>
+      <div class="content-card">
+        <h3>快速上手三步</h3>
+        <ol class="rules">
+          <li><b>填问卷 / 看计划</b>：自定义档案先在「健身问卷」填 7 个方面，自动生成专属分化、重量、饮食和 12 周目标；「训练计划」页可看全貌。</li>
+          <li><b>跟着周历练</b>：「本周训练」页顶部是周历，绿色是力量日。点当天看动作示范、处方、热身阶梯和器械清单；时间不固定就用训练清单标题旁的「⇄ 换日/改期」取消/换日。</li>
+          <li><b>练后记录</b>：每个动作点「记录」，逐组填重量×次数×RPE。教练建议卡会据此自动给出加重/减量/换动作，一键采纳。</li>
+        </ol>
+        <div class="session-foot"><button class="btn primary" id="btnReplayGuide">▶ 重看新手引导</button></div>
+      </div>
+      <div class="two-col-cards">
+        <div class="content-card">
+          <h3>训练日流程</h3>
+          <ul class="rules">
+            <li>进健身房前看一眼<b>今日器械清单</b>，照着找器械。</li>
+            <li>主项先做<b>热身阶梯</b>（空杆→50%→70%→85%），再上工作重量。</li>
+            <li>组间休息用播放器下方的<b>⏱计时器</b>，到点蜂鸣提醒。</li>
+            <li>每个动作做完点「记录」逐组录入；全部做完点「✓标记今日完成」。</li>
+            <li>关节疼痛≥3/10 立即减幅度/减重，记录时勾「不适」，系统会给保护建议。</li>
+          </ul>
+        </div>
+        <div class="content-card">
+          <h3>数据与备份</h3>
+          <ul class="rules">
+            <li>默认保存在<b>当前浏览器</b>。登录账号或加入伙伴空间后会自动上传对应档案。</li>
+            <li>未启用同步时，不同站点和浏览器的数据<b>互相独立</b>。</li>
+            <li>换手机/清缓存前：数据记录页 → <b>导出当前档案</b>，到新设备<b>导入备份</b>即可恢复。</li>
+            <li>备份包含问卷和训练记录。请妥善保存，只导入可信文件。</li>
+            <li>手机浏览器「添加到主屏幕」可像 App 一样使用（支持离线）。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="content-card">
+        <h3>常见问题</h3>
+        <ul class="rules">
+          <li><b>重量怎么定？</b>主项按 1RM 百分比自动算，实际以 RPE 为准：目标次数做完还能再做 2 次就对了。</li>
+          <li><b>建议重量和实际不符？</b>点「记录」→ 手动调整下次重量/组数/次数，留空则跟随计划。</li>
+          <li><b>院队/专项日冲突？</b>点训练清单标题旁的「⇄ 换日/改期」把力量课挪开；两次下肢课间隔&lt;48小时会自动警告。</li>
+          <li><b>计划不合适？</b>回「健身问卷」修改重新生成，训练记录会保留。</li>
+          <li><b>膝盖/肩/腰不适？</b>问卷里勾选伤病，相关动作自动替换为友好版本；持续疼痛先就医。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page" id="page-advisor">
+      <div class="page-head"><h2>训练计划助手</h2><p>告诉我这周哪里有变动，先看方案，再决定要不要改课表。</p></div>
+      <div class="content-card advisor-card">
+        <div class="advisor-settings">
+          <label>调整范围 <select id="advisorScope"><option value="week">所选日期所在周</option><option value="long">长期每周安排</option></select></label>
+          <label>参考日期 <input type="date" id="advisorDate"></label>
+          <button class="btn ghost" id="advisorReset" type="button">新对话</button>
+        </div>
+        <p class="note" id="advisorMode"></p>
+        <label id="advisorOptIn" class="note" hidden><input type="checkbox" id="advisorConsent" autocomplete="off">
+          允许联网 AI 将最近 9 条对话、所选周课表和动作目录发送给站点配置的模型服务。请勿输入个人身份或医疗信息。</label>
+        <div id="advisorMessages" class="advisor-messages" role="log" aria-live="polite"></div>
+        <form id="advisorForm">
+          <label for="advisorInput">这次需要调整什么？</label>
+          <textarea id="advisorInput" required maxlength="1600" rows="3" placeholder="例如：这周五没约到健身房，我只能在宿舍练 25 分钟。"></textarea>
+          <button class="btn primary" id="advisorSend" type="submit">生成建议</button>
+        </form>
+        <div id="advisorProposal" hidden></div>
+        <details id="advisorActive" class="advisor-active" hidden>
+          <summary>已应用的计划调整</summary>
+          <div id="advisorActiveList"></div>
+        </details>
+      </div>
+    </section>
+    <section class="page" id="page-equipment">
+      <div class="page-head"><h2>器械入门</h2><p>按器械铭牌搜索。先认出调节部件，再用轻重量试做。</p></div>
+      <div class="content-card equipment-search">
+        <label for="equipmentSearch">搜索中文 / 英文铭牌</label>
+        <input id="equipmentSearch" type="search" placeholder="如：腿举、下拉、Chest Press">
+        <div id="equipmentFilters" aria-label="器械分类"></div>
+      </div>
+      <div id="equipmentGuides" class="equipment-guides"></div>
+    </section>
+
+    <!-- ===== 页面：账号与同步 ===== -->
+    <section class="page" id="page-sync">
+      <div class="page-head"><h2>账号与同步</h2><p>手机和电脑使用同一个邮箱和密码，训练计划、逐组记录和体重会自动同步。</p></div>
+      <div id="localBackup" class="content-card" hidden>
+        <h3>本机备份</h3>
+        <p class="note">训练记录保存在当前浏览器。换机或清除站点数据前请导出备份，在新设备的「数据记录」页导入。备份含个人信息，请妥善保管。</p>
+        <button class="btn primary" type="button" id="pagesExport">导出 JSON 备份</button>
+      </div>
+      <div class="content-card account-card">
+        <h3>个人账号</h3>
+        <p class="note">登录后自动同步账号内的问卷、伤病信息、训练记录和笔记。退出后本机仍保留副本，请使用私人设备。</p>
+        <p id="accountStatus" role="status"></p>
+        <details id="accountResetPanel">
+          <summary>忘记密码？用恢复码重置</summary>
+          <form id="accountResetForm">
+            <p class="note">需使用之前另存的恢复码。重置成功会退出所有设备并使恢复码失效。</p>
+            <label>账号邮箱<input type="email" name="email" autocomplete="username" required maxlength="160"></label>
+            <label>一次性恢复码<input type="password" name="recoveryCode" autocomplete="off" maxlength="64" required></label>
+            <label>新密码<input type="password" name="password" autocomplete="new-password" required minlength="10" maxlength="128"></label>
+            <label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" required minlength="10" maxlength="128"></label>
+            <button class="btn primary">重置密码</button>
+            <output role="status"></output>
+          </form>
+        </details>
+        <form id="accountForm">
+          <label for="accountEmail">邮箱<input id="accountEmail" type="email" autocomplete="username" required maxlength="160"></label>
+          <label for="accountPassword">密码<input id="accountPassword" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
+          <label class="account-import"><input id="accountImport" type="checkbox"> 把这台设备已有的训练档案合并到账号</label>
+          <p class="note">首次注册时可勾选导入。另一台设备有独有记录时，登录时也可勾选合并。</p>
+          <div class="session-foot"><button class="btn primary" id="accountLogin" type="submit" value="login">登录同一个账号</button>
+            <button class="btn ghost" id="accountRegister" type="submit" value="register">注册</button></div>
+        </form>
+        <div class="session-foot" id="accountActions" hidden><button class="btn primary" id="accountSync" type="button">立即同步</button>
+          <button class="btn ghost" id="accountRelogin" type="button">重新登录</button>
+          <button class="btn ghost" id="accountLogout" type="button">退出个人账号</button></div>
+        <details id="accountSecurity" hidden>
+          <summary>账号安全与注销</summary>
+          <form id="accountManage">
+            <p class="note">首次使用请生成恢复码，单独保存在密码管理器中。没有恢复码且忘记密码时无法自助找回。</p>
+            <label>选择操作<select name="actionType">
+              <option value="recovery">生成一次性恢复码</option>
+              <option value="password">修改密码</option>
+              <option value="revoke">退出所有设备</option>
+              <option value="delete">永久注销个人账号</option>
+            </select></label>
+            <label>当前密码<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+            <label hidden>新密码<input name="newPassword" type="password" autocomplete="new-password" required disabled minlength="10" maxlength="128"></label>
+            <label hidden>确认新密码<input name="confirmPassword" type="password" autocomplete="new-password" required disabled minlength="10" maxlength="128"></label>
+            <label hidden>注销会永久删除服务器上的账号和全部个人档案。本机离线副本、已导出的文件和伙伴空间仍会保留。请先导出备份，再输入 DELETE。
+              <input name="confirm" type="text" autocomplete="off" required disabled pattern="DELETE"></label>
+            <button class="btn primary">确认操作</button>
+            <output role="status"></output>
+            <label hidden>恢复码仅显示一次，旧码已失效。请立即另存。
+              <input id="recoveryResult" readonly autocomplete="off"></label>
+          </form>
+        </details>
+      </div>
+      <details class="training-detail" id="legacySync">
+      <summary>训练伙伴同步空间</summary>
+      <div class="content-card">
+        <h3>同步状态</h3>
+        <div id="syncStatus"></div>
+      </div>
+      <div class="two-col-cards">
+        <div class="content-card">
+          <h3>创建同步空间</h3>
+          <p class="note" style="margin-top:0">你是发起人：创建后把同步码发给伙伴，他加入后双方档案自动上云。</p>
+          <div class="form-row">
+            <label for="syncNick">你的昵称</label><input type="text" id="syncNick" placeholder="如：我" style="width:140px">
+            <button class="btn primary" id="btnCreateSpace">＋ 创建空间</button>
+          </div>
+        </div>
+        <div class="content-card">
+          <h3>加入伙伴的空间</h3>
+          <p class="note" style="margin-top:0">伙伴已创建空间：输入他给你的 8 位同步码即可加入。</p>
+          <div class="form-row">
+            <label for="syncCode">同步码</label><input type="text" id="syncCode" placeholder="8位码" style="width:120px;text-transform:uppercase" maxlength="8">
+            <label for="syncNick2">昵称</label><input type="text" id="syncNick2" placeholder="如：伙伴" style="width:120px">
+            <button class="btn primary" id="btnJoinSpace">⇨ 加入</button>
+          </div>
+        </div>
+      </div>
+      <div class="content-card">
+        <h3>云同步怎么工作</h3>
+        <ul class="rules">
+          <li>加入空间后，<b>你的档案</b>（计划、逐组记录、打卡、体重）每次保存后自动上传，每 30 秒双向同步。</li>
+          <li>伙伴的档案会出现在左上角切换器里，带 <b>☁ 标记</b>；切过去即可实时查看他的计划、记录、容量曲线。</li>
+          <li>云档案<b>只读</b>：你看他的数据不会误改；他的数据由他自己设备维护。</li>
+          <li>同步码相当于空间钥匙，<b>只发给你的训练伙伴</b>；拿到码的人都能查看空间内档案。</li>
+          <li>退出空间会隐藏伙伴档案，浏览器可能仍有缓存，云端数据不受影响；本地离线版仍可用手动备份导入。</li>
+        </ul>
+      </div>
+      </details>
+    </section>
+  </main>
+</div>
+
+<!-- 动作库示范弹窗 -->
+<div class="modal" id="libModal">
+  <div class="modal-box demo-box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <div class="player-top">
+      <div class="player-badge" id="mBadge">动作示范</div>
+      <div class="player-btns">
+        <button class="icon-btn" id="mSpeed" type="button" aria-label="切换播放速度">1×</button>
+        <button class="icon-btn glow-on" id="mGlow" type="button" aria-label="切换发力肌群提示">✦</button>
+        <button class="icon-btn play" id="mPlay" type="button" aria-label="播放或暂停">❚❚</button>
+        <button class="icon-btn" id="mClose" type="button" aria-label="关闭示范">✕</button>
+      </div>
+    </div>
+    <div class="demo-view" id="demoViews" aria-label="观察角度">
+      <button class="btn ghost" type="button" data-view="motion" aria-pressed="true">连续示意</button>
+      <button class="btn ghost" type="button" data-view="side" aria-pressed="false">侧面图</button>
+      <button class="btn ghost" type="button" data-view="front" aria-pressed="false">正面</button>
+      <button class="btn ghost" type="button" data-view="angle" aria-pressed="false">斜前方</button>
+    </div>
+    <div class="stage-wrap modal-stage"><div class="st-grid"></div><div class="st-floor"></div><div class="st-halo"></div><canvas id="mStage"></canvas></div>
+    <label class="demo-scrub" for="mScrub">播放进度<input id="mScrub" type="range" min="0" max="100" value="0"></label>
+    <div id="modalPhases" class="phase-jumps"></div>
+    <div class="demo-steps">
+      <button class="btn ghost" id="mPrevious" type="button">上一个</button>
+      <button class="btn ghost" id="mEquipment" type="button" hidden>器械怎么调</button>
+      <button class="btn ghost" id="mNext" type="button">下一个</button>
+    </div>
+    <div class="equipment-steps" id="mEquipmentGuide" hidden></div>
+    <div class="player-info">
+      <div class="ex-title-row"><h2 id="mTitle"></h2><div class="ex-en" id="mEn"></div></div>
+      <div class="ex-chips" id="mChips"></div>
+      <div class="ex-muscles" id="mMuscles"></div>
+      <ul class="ex-cues" id="mCues"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- 换日/改期弹窗 -->
+<div class="modal" id="scheduleModal">
+  <div class="modal-box swap-box" role="dialog" aria-modal="true" aria-labelledby="scheduleTitle">
+    <div class="player-top">
+      <div class="player-badge" id="scheduleTitle">⇄ 换日 / 改期</div>
+      <div class="player-btns"><button class="icon-btn" id="scheduleClose">✕</button></div>
+    </div>
+    <p class="note" id="scheduleDate" style="margin:0 0 10px"></p>
+    <div class="schedule-fields">
+      <label for="swapTarget">与本周某天互换（推荐）</label>
+      <select id="swapTarget"></select>
+      <label for="dayAssign">或把本日改为</label>
+      <select id="dayAssign"></select>
+      <button class="btn ghost" id="btnResetDay" style="display:none">↺ 恢复默认安排</button>
+    </div>
+    <div class="flex-warn" id="mFlexWarn"></div>
+    <p class="note" style="margin:10px 0 0">两次下肢课间隔不足 48 小时会自动警告；改动即时保存，周历同步更新。</p>
+  </div>
+</div>
+
+<!-- 手动换动作弹窗 -->
+<div class="modal" id="swapModal">
+  <div class="modal-box swap-box">
+    <div class="player-top">
+      <div class="player-badge" id="swapTitle">换动作</div>
+      <div class="player-btns"><button class="icon-btn" id="swapClose">✕</button></div>
+    </div>
+    <p class="note" id="swapNote" style="margin:0 0 10px"></p>
+    <div class="lib-search"><input type="search" id="swapSearch" placeholder="搜索替代动作 / 肌群 / 器械…" autocomplete="off"></div>
+    <div class="swap-list" id="swapList"></div>
+    <div class="session-foot">
+      <button class="btn ghost" id="swapRestore">↺ 恢复原动作</button>
+    </div>
+  </div>
+</div>
+
+<!-- 训练记录 / 手动调整弹窗 -->
+<div class="modal" id="logModal">
+  <div class="modal-box log-box workout-log" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+    <header class="workout-log-head">
+      <div>
+        <p class="training-date" id="logSessionDate"></p>
+        <h2 id="logTitle">训练记录</h2>
+        <p id="logTarget"></p>
+      </div>
+      <button class="icon-btn" id="logClose" type="button" aria-label="关闭训练记录">✕</button>
+    </header>
+    <div class="log-demo-actions"><button class="btn ghost" id="logShowDemo" type="button">看动作示范</button></div>
+    <div id="logTimerSlot"></div>
+    <div id="logQuickPanel"><div id="workClock" hidden></div>
+      <div class="quick-set-head">
+        <h3 id="logSetTitle">第 1 组</h3>
+        <span id="logSetProgress"></span>
+      </div>
+      <div class="quick-set-fields">
+        <label for="quickWeight">重量（kg）<input id="quickWeight" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label for="quickReps"><span id="quickRepLabel">次数</span><input id="quickReps" type="number" inputmode="numeric" min="1" step="1"></label>
+        <label for="quickRpe">RPE（可选）<select id="quickRpe"></select></label>
+      </div>
+      <p id="logLastSet" class="quick-last"></p>
+      <div class="quick-log-actions">
+        <button class="btn primary" id="logQuickSave" type="button">记一组并开始休息</button>
+        <button class="btn ghost" id="logFinishExercise" type="button" hidden>完成该动作</button>
+      </div>
+      <p class="quick-saved" id="logQuickStatus" role="status"></p>
+      <div class="quick-secondary-actions">
+        <button class="btn ghost" id="logUndoSet" type="button" hidden>撤销最后一组</button>
+        <button class="btn ghost" id="logDetailsBtn" type="button" aria-expanded="false" aria-controls="logDetails">组记录与调整</button>
+      </div>
+    </div>
+    <details id="logHistory" class="workout-notes">
+      <summary>对照前两次训练</summary>
+      <div class="history-days" id="logHistoryDays"></div>
+    </details>
+    <details id="logWarmup" class="workout-notes">
+      <summary>记录热身组</summary>
+      <div id="logWarmupFields"></div>
+    </details>
+    <details id="logNotes" class="workout-notes">
+      <summary>动作备注与器械设置</summary>
+      <div class="workout-note-fields">
+        <label for="logEquipmentNote">器械设置<input id="logEquipmentNote" type="text" maxlength="160" placeholder="如座椅第 4 格、窄握把"></label>
+        <label for="logExerciseNote">下次动作提示<textarea id="logExerciseNote" rows="2" maxlength="300" placeholder="每次打开这个动作都能看到"></textarea></label>
+        <label for="logDayNote">本次备注<textarea id="logDayNote" rows="2" maxlength="300" placeholder="仅记在所选日期"></textarea></label>
+        <button class="btn ghost" id="logSaveNotes" type="button">保存备注</button>
+        <p id="logNoteStatus" role="status"></p>
+      </div>
+    </details>
+    <details id="logPlates" class="plate-tool" hidden>
+      <summary>按当前重量配片</summary>
+      <div id="logPlateFields"></div>
+    </details>
+    <div id="logDetails" hidden>
+    <button class="btn ghost quick-back" id="logQuickBack" type="button">返回快捷记录</button>
+    <div class="form-row">
+      <label for="logDate">日期</label><input type="date" id="logDate">
+    </div>
+    <div class="sets-head"><span id="logSetColumns">逐组记录</span><button class="btn ghost" id="logAddSet">＋ 加一组</button></div>
+    <div id="logSets"></div>
+    <div class="form-row" style="margin-top:10px">
+      <label class="pain-label"><input type="checkbox" id="logPain"> 本次有不适/疼痛（触发保护建议）</label>
+    </div>
+    <div class="form-row pain-at-row" id="painAtRow" style="display:none">
+      <label>疼痛部位</label>
+      <div class="qchips" id="painAtChips">
+        <label class="qchip"><input type="radio" name="painAt" value="knee"><span>膝</span></label>
+        <label class="qchip"><input type="radio" name="painAt" value="shoulder"><span>肩</span></label>
+        <label class="qchip"><input type="radio" name="painAt" value="back"><span>腰背</span></label>
+        <label class="qchip"><input type="radio" name="painAt" value="elbow"><span>肘/腕</span></label>
+        <label class="qchip"><input type="radio" name="painAt" value="other"><span>其他</span></label>
+      </div>
+    </div>
+    <p class="note pain-at-note" id="painAtNote" style="display:none;margin:0 0 4px">选对部位，教练才会换成真正避开该部位的动作；不选则只给通用减负荷建议。</p>
+    <h3 style="margin:14px 0 8px;font-size:14px">手动调整下次处方（可选，留空=跟随计划）</h3>
+    <div class="form-row">
+      <label>下次重量</label><input type="number" id="ovW" step="0.5" min="0" placeholder="kg">
+      <label>组数</label><input type="number" id="ovS" min="1" max="10" placeholder="组" style="width:70px">
+      <label>次数</label><input type="text" id="ovR" placeholder="如 8–12" style="width:90px">
+    </div>
+    <div class="session-foot">
+      <button class="btn primary" id="logSave">✓ 保存</button>
+      <button class="btn ghost" id="logClearOv">清除手动调整</button>
+    </div>
+    </div>
+  </div>
+</div>
+
+<div id="trainingTimerHome">
+  <section class="rest-timer" id="restTimer" aria-label="组间休息" hidden>
+    <div class="rest-time"><span id="timerExercise"></span><strong id="timerText"></strong></div>
+    <div class="rest-actions">
+      <button class="btn ghost" id="btnTimerMinus" type="button" aria-label="减少 15 秒">−15 秒</button>
+      <button class="btn ghost" id="btnTimerPlus" type="button" aria-label="增加 15 秒">＋15 秒</button>
+      <button class="btn ghost" id="btnTimer" type="button">结束休息</button>
+    </div>
+    <label class="rest-vibe" id="vibeControl" hidden><input id="btnVibe" type="checkbox"> 震动提醒</label>
+  </section>
+</div>
+
+<!-- 新建档案弹窗 -->
+<div class="modal" id="profileModal">
+  <div class="modal-box log-box">
+    <div class="player-top">
+      <div class="player-badge">新建档案</div>
+      <div class="player-btns"><button class="icon-btn" id="pmClose">✕</button></div>
+    </div>
+    <p class="note" style="margin:0 0 12px">每个档案有独立的计划、打卡和训练数据。新档案会先填写健身问卷，然后自动生成专属计划。</p>
+    <div class="form-row">
+      <label>档案名称</label><input type="text" id="pmName" placeholder="例如 我的力量计划" style="width:180px">
+    </div>
+    <div class="session-foot">
+      <button class="btn primary" id="pmCreate">✓ 创建并填写问卷</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新手引导浮层 -->
+<div class="modal" id="guideModal">
+  <div class="modal-box log-box guide-box">
+    <div class="guide-step" id="guideStep"></div>
+    <div class="guide-dots" id="guideDots"></div>
+    <div class="session-foot">
+      <button class="btn ghost" id="guideSkip">跳过</button>
+      <button class="btn primary" id="guideNext">下一步 →</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手机端底部导航（≤640px 显示） -->
+<nav class="bottom-nav" id="bottomNav">
+  <button class="bn-item active" data-page="train"><span class="bn-ico">▦</span><span class="bn-lb">训练</span></button>
+  <button class="bn-item" data-page="plan"><span class="bn-ico">◔</span><span class="bn-lb">计划</span></button>
+  <button class="bn-item" data-page="library"><span class="bn-ico">☰</span><span class="bn-lb">动作库</span></button>
+  <button class="bn-item" data-page="track"><span class="bn-ico">↗</span><span class="bn-lb">记录</span></button>
+  <button class="bn-item" id="bnMore"><span class="bn-ico">⋯</span><span class="bn-lb">更多</span></button>
+</nav>
+<div class="bn-sheet-mask" id="bnSheetMask"></div>
+<div class="bn-sheet" id="bnSheet">
+  <div class="bn-sheet-head"><b>更多页面</b><button class="icon-btn" id="bnSheetClose">✕</button></div>
+  <div class="bn-sheet-profile"><label>当前档案</label><select id="bnProfileSel"></select></div>
+  <button type="button" class="btn ghost" id="bnNewProfile">＋ 新建档案并填写问卷</button>
+  <div class="bn-sheet-grid" id="bnSheetGrid"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/figure.js?v=27"></script>
+<script src="js/motion.js?v=27"></script>
+<script src="js/exercises.js?v=27"></script>
+<script src="js/plan.js?v=27"></script>
+<script src="js/coach.js?v=27"></script>
+<script src="js/sync.js?v=27"></script>
+<script src="js/training-tools.js?v=27"></script>
+<script src="js/account.js?v=27"></script>
+<script src="js/plan-advisor.js?v=27"></script>
+<script src="js/equipment.js?v=27"></script>
+<script src="js/backup.js?v=27"></script>
+<script src="js/app.js?v=27"></script>
+</body>
+</html>

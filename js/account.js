@@ -1,0 +1,262 @@
+'use strict';
+
+const Account = (() => {
+  const disk = window.localStorage;
+  const marker = 'fitstudio_account_v1';
+  const read = key => { try { return JSON.parse(disk.getItem(key)); } catch { return null; } };
+  const staticSite = location.hostname.endsWith('.github.io');
+  let user = staticSite ? null : read(marker);
+  const prefix = user ? 'fit-account:' + user.id + ':' : '';
+  const baseKey = prefix + 'sync-base';
+  let base = user ? read(baseKey) : null;
+  let status = '', busy = null, timer = null, notify = () => {};
+  let features = { staticSite };
+  const scoped = /^fitstudio_(v1|profiles|data_.+|preimport_v1|lastexport_v1)(:bak)?$/;
+  const dataset = /^fitstudio_(v1|profiles|data_[A-Za-z0-9_-]{1,80})$/;
+  const physical = key => user && scoped.test(key) ? prefix + key : key;
+  const get = (object, key) => Object.hasOwn(object || {}, key) ? object[key] : undefined;
+  const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const statusText = value => { status = value; notify('status'); };
+
+  function snapshot(root) {
+    const result = {};
+    for (let i = 0; i < disk.length; i++) {
+      const key = disk.key(i);
+      if (!key.startsWith(root)) continue;
+      const name = key.slice(root.length);
+      if (!dataset.test(name)) continue;
+      const data = read(key);
+      if (!object(data)) continue;
+      if (name === 'fitstudio_profiles') result[name] = {
+        list: (Array.isArray(data.list) ? data.list : []).filter(profile => profile && typeof profile.id === 'string' && !profile.cloud)
+      };
+      else result[name] = data;
+    }
+    return result;
+  }
+  function install(root, document) {
+    const current = snapshot(root);
+    const active = read(root + 'fitstudio_profiles')?.active;
+    for (const key of Object.keys(current)) {
+      if (!Object.hasOwn(document, key)) {
+        disk.removeItem(root + key);
+        disk.removeItem(root + key + ':bak');
+      }
+    }
+    for (const [key, value] of Object.entries(document)) {
+      if (!dataset.test(key)) continue;
+      const data = key === 'fitstudio_profiles' ? { ...value, active: value.list.find(p => p.id === active)?.id || value.list[0]?.id } : value;
+      const raw = JSON.stringify(data);
+      if (disk.getItem(root + key) !== raw) disk.setItem(root + key, raw);
+    }
+  }
+
+  function combine(previous, local, remote, path = []) {
+    if (equal(local, previous)) return remote;
+    if (equal(remote, previous) || equal(local, remote)) return local;
+    if (local === undefined || remote === undefined) {
+      if (previous !== undefined) return local;
+      return local ?? remote;
+    }
+    if (object(local) && object(remote)) {
+      const result = Object.create(null);
+      for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
+        const value = combine(get(previous, key), get(local, key), get(remote, key), [...path, key]);
+        if (value !== undefined) result[key] = value;
+      }
+      return result;
+    }
+    if (Array.isArray(local) && Array.isArray(remote) && path[1] !== 'planData') {
+      const type = path.at(-1);
+      const itemKey = (item, occurrences) => {
+        const key = type === 'list' ? item?.id : item?.uid || item?.key ||
+          (type === 'logs' && item?.quick ? [item.d, item.id, 'quick'].join(':') : JSON.stringify(item));
+        const count = occurrences.get(key) || 0;
+        occurrences.set(key, count + 1);
+        return key + '#' + count;
+      };
+      const index = items => {
+        const occurrences = new Map();
+        return new Map(items.map(item => [itemKey(item, occurrences), item]));
+      };
+      const a = index(Array.isArray(previous) ? previous : []), b = index(local), c = index(remote);
+      return [...new Set([...c.keys(), ...b.keys()])].map(key => combine(a.get(key), b.get(key), c.get(key), [...path, key]))
+        .filter(item => item !== undefined);
+    }
+    return local;
+  }
+
+  async function api(path, method = 'GET', value) {
+    if (staticSite) throw new Error('网页版仅支持本机训练。');
+    const result = await fetch('/api/' + path, {
+      method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: value === undefined ? undefined : JSON.stringify(value), signal: AbortSignal.timeout(35000)
+    });
+    const data = await result.json().catch(() => ({}));
+    if (!result.ok) throw Object.assign(new Error(data.message || '连接暂时不可用。'), { status: result.status });
+    return data;
+  }
+  function schedule() {
+    if (!user) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => sync().catch(() => {}), 850);
+  }
+  const storage = {
+    get length() { return disk.length; },
+    key(index) { return disk.key(index); },
+    getItem: key => disk.getItem(physical(key)),
+    setItem(key, value) {
+      const target = physical(key);
+      if (disk.getItem(target) === value) return;
+      disk.setItem(target, value);
+      if (dataset.test(key)) schedule();
+    },
+    removeItem(key) {
+      disk.removeItem(physical(key));
+      if (dataset.test(key)) schedule();
+    }
+  };
+
+  async function runSync() {
+    statusText('正在同步…');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const latest = await api('account/data');
+      if (latest.id !== user.id) throw Object.assign(new Error('登录账号已切换，请重新登录。'), { status: 401 });
+      const sent = snapshot(prefix);
+      const merged = combine(base?.document || {}, sent, latest.document);
+      let confirmed = latest;
+      if (!equal(merged, latest.document)) {
+        try { confirmed = await api('account/data', 'PUT', { accountId: user.id, revision: latest.revision, document: merged }); }
+        catch (error) { if (error.status === 409) continue; throw error; }
+      }
+      const current = snapshot(prefix);
+      const next = combine(sent, current, confirmed.document);
+      install(prefix, next);
+      disk.setItem(baseKey, JSON.stringify(confirmed));
+      base = confirmed;
+      if (!equal(current, next)) notify('data');
+      if (!equal(next, confirmed.document)) schedule();
+      statusText('已同步 · ' + new Date().toLocaleTimeString('zh-CN'));
+      return;
+    }
+    throw new Error('两端同时更新，请稍后再同步。');
+  }
+  function sync() {
+    if (!user) return Promise.resolve();
+    if (!busy) busy = runSync().catch(error => {
+      statusText(error.status === 401 ? '登录已过期，本机修改已保留。请重新登录。' : '同步暂缓 · ' + error.message);
+      throw error;
+    }).finally(() => { busy = null; });
+    return busy;
+  }
+  async function signIn(action, email, password, importDevice) {
+    if (busy) await busy.catch(() => {});
+    const incoming = await api('account/' + action, 'POST', { email, password });
+    const root = 'fit-account:' + incoming.id + ':';
+    const { document, revision } = incoming;
+    const cached = snapshot(root);
+    const original = read(root + 'sync-base');
+    const existing = original ? combine(original.document, cached, document) : document;
+    const imported = importDevice ? combine({}, existing, snapshot('')) : existing;
+    install(root, imported);
+    disk.setItem(root + 'sync-base', JSON.stringify({ document, revision }));
+    disk.setItem(marker, JSON.stringify({ id: incoming.id, email: incoming.email }));
+    location.reload();
+  }
+  async function logout() {
+    await sync().catch(error => { if (error.status !== 401) throw error; });
+    await api('account/logout', 'POST', {});
+    disk.removeItem(marker);
+    location.reload();
+  }
+  function bindSecurity() {
+    const reset = document.getElementById('accountResetForm');
+    const manage = document.getElementById('accountManage');
+    const result = document.getElementById('recoveryResult');
+    const select = manage.elements.actionType;
+    function hideCode() {
+      result.value = '';
+      result.parentElement.hidden = true;
+    }
+    function choose() {
+      hideCode();
+      for (const [key, action] of [['newPassword', 'password'], ['confirmPassword', 'password'], ['confirm', 'delete']]) {
+        const input = manage.elements[key];
+        input.value = '';
+        input.disabled = input.parentElement.hidden = select.value !== action;
+      }
+      manage.querySelector('output').textContent = '';
+    }
+    select.onchange = choose;
+    choose();
+    document.getElementById('accountSecurity').addEventListener('toggle', event => {
+      if (!event.target.open) { manage.reset(); choose(); }
+    });
+    for (const form of [reset, manage]) {
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const button = form.querySelector('button');
+        if (button.disabled) return;
+        const action = form === reset ? 'reset' : select.value;
+        const output = form.querySelector('output');
+        if (form === manage && !user) {
+          output.textContent = '请先登录个人账号。';
+          return;
+        }
+        const body = Object.fromEntries(new FormData(form));
+        if ((action === 'reset' || action === 'password') &&
+            body.confirmPassword !== (action === 'reset' ? body.password : body.newPassword)) {
+          output.textContent = '两次输入的新密码不一致。';
+          return;
+        }
+        delete body.confirmPassword;
+        delete body.actionType;
+        if (form === manage) body.accountId = user.id;
+        if (action === 'delete' && !confirm('永久注销 ' + user.email + ' 并删除服务端个人档案？此操作不能撤销。')) return;
+        if (action === 'password' && !confirm('改密会退出所有设备并停用旧恢复码。重新登录后请生成新码。继续？')) return;
+        button.disabled = select.disabled = true;
+        output.textContent = '正在处理…';
+        hideCode();
+        try {
+          const data = await api('account/' + action, 'POST', body);
+          if (action === 'recovery') {
+            result.value = data.recoveryCode;
+            result.parentElement.hidden = false;
+            output.textContent = '请保存恢复码，收起后将不再显示。';
+            result.select();
+          } else if (action === 'reset') {
+            form.reset();
+            output.textContent = '重置成功。请用新密码登录，再生成新的恢复码。';
+          } else {
+            if (read(marker)?.id === user.id) disk.removeItem(marker);
+            location.reload();
+          }
+        } catch (error) {
+          output.textContent = error.message;
+        } finally {
+          form.querySelectorAll('input:not([readonly])').forEach(input => { input.value = ''; });
+          button.disabled = select.disabled = false;
+        }
+      };
+    }
+    window.addEventListener('pagehide', hideCode);
+    window.addEventListener('storage', event => {
+      if (event.key === marker && read(marker)?.id !== user?.id) location.reload();
+    });
+  }
+  function init(callback) {
+    if (staticSite) return;
+    bindSecurity();
+    notify = callback;
+    api('ping').then(result => { features = result; notify('status'); }).catch(() => {});
+    if (!user) return;
+    const refresh = () => sync().catch(() => {});
+    refresh();
+    setInterval(refresh, 12000);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  }
+  return { storage, init, signIn, logout, sync, api, get user() { return user; },
+    get features() { return features; }, get status() { return status; } };
+})();
