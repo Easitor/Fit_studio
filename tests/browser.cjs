@@ -1,0 +1,328 @@
+'use strict';
+
+// Optional developer smoke test. Playwright and a local browser are not runtime dependencies.
+const { chromium } = require('playwright');
+const { randomUUID } = require('node:crypto');
+const { once } = require('node:events');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+for (const key of Object.keys(process.env)) {
+  if (/^(FIT_|OPENAI_|SUPABASE_|SYNC_SECRET|HOST$|PORT$)/i.test(key)) delete process.env[key];
+}
+process.env.FIT_ACCOUNT_FILE = ':memory:';
+process.env.FIT_AUTH_SECRET = randomUUID();
+const server = require('../server');
+
+async function main() {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
+  const errors = [];
+  try {
+    console.log('Browser', browser.version());
+    async function open(width, height) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      page.setDefaultTimeout(7000);
+      page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
+      page.on('console', m => {
+        if (m.type() === 'error' && m.text().includes('Content Security Policy')) errors.push(m.text());
+      });
+      await page.goto(origin);
+      if (await page.isVisible('#guideSkip')) await page.click('#guideSkip');
+      await page.waitForFunction(() => navigator.serviceWorker.controller);
+      await page.waitForSelector('#weekStrip > *');
+      return page;
+    }
+    const page = await open(1440, 960);
+    const nav = name => page.click('.nav-item[data-page="' + name + '"]');
+    const screenshot = async (p, name) => {
+      if (!process.env.SCREENSHOTS) return;
+      fs.mkdirSync('docs/images', { recursive: true });
+      await p.screenshot({ animations: 'disabled', path: 'docs/images/' + name + '.png' });
+    };
+    await page.locator('#weekStrip > *').nth(4).click();
+    await page.waitForSelector('.s-log');
+    await screenshot(page, 'training');
+    assert.match(await page.locator('#profileSel option:checked').textContent(), /示例/);
+    await page.click('#trainingDemo summary');
+    await page.waitForSelector('#mainPhases button');
+    await page.locator('#mainPhases button').first().click();
+    await page.click('#mainModes [data-view=side]');
+    await page.click('#mainModes [data-view=motion]');
+    await page.click('#trainingDemo summary');
+    await page.click('#btnManualRest');
+    await page.click('#btnTimer');
+    for (const name of ['plan','library','equipment','diet','dorm','knee','guide','advisor','track']) {
+      await nav(name);
+      await page.waitForSelector('#page-' + name + '.active');
+    }
+    await page.fill('#bwInput', '75.5');
+    await page.click('#bwAdd');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+    assert.equal(backup.data.me.bw.at(-1).v, 75.5);
+    assert.ok(!('sync' in backup));
+    backup.data.me.bw.at(-1).v = 74;
+    page.once('dialog', dialog => dialog.accept());
+    await page.setInputFiles('#importFile', { name: 'backup.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.waitForFunction(() => document.querySelector('#sideWeight').textContent === '74.0');
+    await page.click('#toast .toast-act');
+    assert.equal(await page.textContent('#sideWeight'), '75.5');
+    const legacy = { app: 'fitstudio', entries: [{
+      profile: { id: 'me', name: '示例', kind: 'me' },
+      data: { bw: [{ d: '2026-01-01', v: 73 }], logs: [{ d: '2026-01-01', id: 'plank' }] }
+    }] };
+    page.once('dialog', dialog => dialog.accept());
+    await page.setInputFiles('#importFile', { name: 'legacy.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(legacy)) });
+    await page.waitForFunction(() => document.querySelector('#sideWeight').textContent === '73.0');
+    assert.equal(await page.locator('#profileSel option[value=friend]').count(), 1);
+    await page.click('#toast .toast-act');
+    assert.equal(await page.textContent('#sideWeight'), '75.5');
+    console.log('PASS JSON and legacy backup import and undo');
+    await page.evaluate(() => {
+      const profiles = JSON.parse(localStorage.getItem('fitstudio_profiles'));
+      profiles.list.find(p => p.id === 'me').name = '我';
+      localStorage.setItem('fitstudio_profiles', JSON.stringify(profiles));
+    });
+    await page.reload();
+    await nav('train');
+    assert.equal(await page.textContent('#btnTrainingProfile'), '我（篮球示例）');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_profiles')).list[0].name), '我');
+    await page.click('#btnAddProfile');
+    await page.fill('#pmName', '力量计划');
+    await page.click('#pmCreate');
+    await page.waitForSelector('#page-quiz.active');
+    const profileId = await page.inputValue('#profileSel');
+    assert.match(profileId, /^p/);
+    await page.fill('#qName', 'Test');
+    await page.click('#btnSaveQuiz');
+    await page.waitForSelector('#page-train.active');
+    for (const enabled of [true, false]) {
+      await page.click('#btnInjuryWeek');
+      assert.equal(await page.getAttribute('#btnInjuryWeek', 'aria-pressed'), String(enabled));
+      assert.match(await page.textContent('#toast'), enabled ? /伤病周已开启/ : /伤病周已关闭/);
+      for (const id of ['toast', 'coachList', 'dayTips', 'sessionList']) {
+        assert.doesNotMatch(await page.textContent('#' + id), /右手|伤手/);
+      }
+    }
+    console.log('PASS new profile, questionnaire and injury mode on and off');
+    // Synthetic labels must remain plain text, even outside the backup importer.
+    await page.evaluate(id => {
+      const key = 'fitstudio_data_' + id;
+      const doc = JSON.parse(localStorage.getItem(key));
+      doc.planData.q.age = '<em data-test-label>age</em>';
+      doc.planData.diet.eatTips = '<em data-test-label>sample</em>';
+      doc.planData.diet.supp = ['<em data-test-label>sample</em>'];
+      doc.lifts = [{ d: '2026-01-01', id: '<em data-test-label>sample</em>', w: 25, r: 8 }];
+      localStorage.setItem(key, JSON.stringify(doc));
+    }, profileId);
+    await page.reload();
+    await nav('diet');
+    assert.equal(await page.locator('#dietCustom [data-test-label]').count(), 0);
+    assert.ok((await page.textContent('#dietCustom')).includes('<em data-test-label>'));
+    assert.ok((await page.textContent('#dietCustom')).includes('<em data-test-label>age</em>'));
+    await nav('track');
+    assert.equal(await page.locator('#liftLog [data-test-label]').count(), 0);
+    assert.ok((await page.textContent('#liftLog')).includes('<em data-test-label>'));
+    await page.selectOption('#profileSel', 'me');
+    console.log('PASS sample profile, in-workout motion controls and plain-text diet and lift rendering');
+    console.log('PASS desktop navigation, rest timer, weight export and custom plan');
+
+    const password = randomUUID();
+    const manage = page.locator('#accountManage');
+    const submissions = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && /^\/api\/account\/(reset|password|recovery)$/.test(path)) {
+        submissions.push({ path, fields: Object.keys(request.postDataJSON()).sort() });
+      }
+    });
+    await manage.dispatchEvent('submit');
+    assert.equal(await manage.locator('output').textContent(), '请先登录个人账号。');
+    assert.ok(await manage.locator('button').isEnabled() && await manage.locator('select').isEnabled());
+    assert.equal(submissions.length, 0);
+    async function checkMismatch(form, value) {
+      const count = submissions.length;
+      const confirm = form.locator('[name=confirmPassword]');
+      await confirm.fill(randomUUID());
+      await form.locator('button').click();
+      assert.equal(await form.locator('output').textContent(), '两次输入的新密码不一致。');
+      assert.equal(submissions.length, count);
+      assert.ok(await form.locator('button').isEnabled());
+      await confirm.fill(value);
+    }
+    async function login(p, register, value = password) {
+      await p.click('.nav-item[data-page="sync"]');
+      await p.fill('#accountEmail', 'test@example.invalid');
+      await p.fill('#accountPassword', value);
+      if (register) await p.check('#accountImport');
+      await Promise.all([p.waitForEvent('load'), p.click(register ? '#accountRegister' : '#accountLogin')]);
+      await p.click('.nav-item[data-page="sync"]');
+      await p.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('已同步'));
+    }
+    await login(page, true);
+    const second = await open(1440, 960);
+    await login(second, false);
+    await second.click('.nav-item[data-page="train"]');
+    assert.equal(await second.textContent('#sideWeight'), '75.5');
+    console.log('PASS independent browser contexts, registration, login and SQLite synchronization');
+
+    await page.click('#accountSecurity summary');
+    assert.ok(await manage.locator('[name=confirmPassword]').isDisabled());
+    await manage.locator('[name=password]').fill(password);
+    await manage.locator('button').click();
+    await page.waitForSelector('#recoveryResult');
+    const code = await page.inputValue('#recoveryResult');
+    assert.ok(code.length >= 30);
+    await manage.locator('select').selectOption('revoke');
+    await manage.locator('[name=password]').fill(password);
+    await Promise.all([page.waitForEvent('load'), manage.locator('button').click()]);
+    await nav('sync');
+    await page.click('#accountResetPanel summary');
+    const reset = page.locator('#accountResetForm');
+    await reset.locator('[name=email]').fill('test@example.invalid');
+    await reset.locator('[name=recoveryCode]').fill(code);
+    const newPassword = randomUUID();
+    await reset.locator('[name=password]').fill(newPassword);
+    await checkMismatch(reset, newPassword);
+    await reset.locator('button').click();
+    await page.waitForFunction(() => document.querySelector('#accountResetForm output').textContent.includes('重置成功'));
+    assert.equal(await reset.locator('[name=confirmPassword]').inputValue(), '');
+    await login(page, false, newPassword);
+    await page.click('#accountSecurity summary');
+    await manage.locator('select').selectOption('password');
+    await manage.locator('[name=password]').fill(newPassword);
+    const changed = randomUUID();
+    await manage.locator('[name=newPassword]').fill(changed);
+    await checkMismatch(manage, changed);
+    page.once('dialog', dialog => dialog.accept());
+    await Promise.all([page.waitForEvent('load'), manage.locator('button').click()]);
+    assert.deepEqual(submissions, [
+      { path: '/api/account/recovery', fields: ['accountId', 'password'] },
+      { path: '/api/account/reset', fields: ['email', 'password', 'recoveryCode'] },
+      { path: '/api/account/password', fields: ['accountId', 'newPassword', 'password'] }
+    ]);
+    await login(page, false, changed);
+    console.log('PASS signed-out guard, both password confirmations and unchanged request fields');
+    await page.click('#accountSecurity summary');
+    await manage.locator('select').selectOption('password');
+    await manage.locator('[name=confirmPassword]').fill(randomUUID());
+    await manage.locator('select').selectOption('delete');
+    const hidden = manage.locator('[name=confirmPassword]');
+    assert.ok(await hidden.isDisabled() && await hidden.isHidden());
+    assert.equal(await hidden.inputValue(), '');
+    await manage.locator('[name=password]').fill(changed);
+    await manage.locator('[name=confirm]').fill('DELETE');
+    page.once('dialog', dialog => dialog.accept());
+    await Promise.all([page.waitForEvent('load'), manage.locator('button').click()]);
+    await page.waitForSelector('#accountLogin');
+    console.log('PASS browser recovery code, revoke, reset, relogin and delete');
+
+    const mobile = await open(390, 844);
+    await mobile.click('.bn-item[data-page="library"]');
+    await mobile.waitForFunction(() => document.querySelectorAll('#libGrid canvas').length === 43);
+    await mobile.waitForFunction(() => {
+      const canvas = document.querySelector('#libGrid canvas');
+      return canvas.width === canvas.clientWidth && canvas.getContext('2d').getImageData(0,0,1,1).data[3] > 0;
+    });
+    await mobile.waitForLoadState('networkidle');
+    await screenshot(mobile, 'library');
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    // The regular Playwright contexts are incognito. Use an ephemeral, non-incognito
+    // profile for installation checks, with no writes to the user's browser profile.
+    const pwa = await chromium.launchPersistentContext('', { executablePath: process.env.CHROME_PATH, headless: true });
+    try {
+      const tab = await pwa.newPage();
+      await tab.goto(origin);
+      await tab.waitForFunction(() => navigator.serviceWorker.controller);
+      const session = await pwa.newCDPSession(tab);
+      const result = await session.send('Page.getInstallabilityErrors');
+      assert.deepEqual(result.installabilityErrors, []);
+      console.log('PASS Chromium installation eligibility checks');
+    } finally {
+      await pwa.close();
+    }
+    await mobile.context().setOffline(true);
+    await mobile.reload();
+    await mobile.waitForSelector('#page-library.active');
+    await mobile.click('.bn-item[data-page="track"]');
+    await mobile.waitForSelector('#historyEmpty');
+    await mobile.evaluate(() => {
+      const data = JSON.parse(localStorage.getItem('fitstudio_v1') || '{}');
+      const id = 'goblet-squat';
+      data.logs = Array.from({ length: 7 }, (_, i) => ({
+        d: '2025-04-0' + (i + 1), id,
+        sets: Array.from({ length: (i % 4) + 1 }, () => ({ w: 10 + i, r: 8, rpe: 7 }))
+      }));
+      data.logs.push({ d: '2025-04-07', id, pain: true, w: 12, r: 6 });
+      data.logs.push({ d: '2025-04-02', id: 'plank', sets: [{ r: 42, unit: '秒' }] });
+      data.sessionNotes = { '2025-04-06': { [id]: '<em>后两组放慢</em>' } };
+      localStorage.setItem('fitstudio_v1', JSON.stringify(data));
+    });
+    await mobile.reload();
+    await mobile.waitForSelector('#historyPanel');
+    assert.equal(await mobile.locator('#historyBars button').count(), 6);
+    assert.equal(await mobile.locator('#historyDays article:first-child li').count(), 4);
+    assert.match(await mobile.textContent('#historyDays'), /当日标记不适/);
+    assert.match(await mobile.textContent('#historyDays'), /12 kg · 6 次/);
+    assert.match(await mobile.textContent('#historyDays'), /RPE 7/);
+    assert.equal(await mobile.locator('#historyDays em').count(), 0);
+    assert.ok((await mobile.textContent('#historyDays')).includes('<em>后两组放慢</em>'));
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mobile.setViewportSize({ width: 320, height: 700 });
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    await mobile.locator('#historyBars button').first().click();
+    assert.equal(await mobile.inputValue('#historyDate'), '2025-04-02');
+    await mobile.selectOption('#historyDate', '2025-04-01');
+    assert.equal(await mobile.locator('#historyDays article').count(), 1);
+    await mobile.selectOption('#historyExercise', 'plank');
+    assert.match(await mobile.textContent('#historyDays'), /42 秒/);
+    await mobile.click('.bn-item[data-page="train"]');
+    await mobile.locator('#weekStrip > *').nth(4).click();
+    await mobile.locator('.s-log').first().click();
+    await mobile.fill('#quickWeight', '14');
+    await mobile.click('#logHistory summary');
+    await mobile.waitForSelector('#logHistoryDays article');
+    assert.equal(await mobile.locator('#logHistoryDays article').count(), 2);
+    assert.equal(await mobile.inputValue('#quickWeight'), '14');
+    await mobile.click('#logClose');
+    console.log('PASS offline exercise comparison, date selection and read-only log history');
+    await mobile.click('.bn-item[data-page="library"]');
+    await mobile.waitForSelector('#libGrid canvas');
+    await mobile.locator('#libGrid canvas').first().click();
+    await mobile.waitForSelector('#libModal.open');
+    await mobile.locator('#modalPhases button').nth(2).click();
+    await mobile.waitForSelector('#modalPhases button[aria-current=step]:nth-of-type(3)');
+    assert.equal(await mobile.textContent('#modalPhases [aria-current=step]'), '关键位');
+    assert.equal(await mobile.inputValue('#mScrub'), '50');
+    assert.equal(await mobile.textContent('#mPlay'), '▶');
+    await screenshot(mobile, 'motion');
+    for (const view of ['side','front','angle','motion']) {
+      await mobile.click('#demoViews [data-view=' + view + ']');
+      assert.equal(await mobile.getAttribute('#demoViews [data-view=' + view + ']', 'aria-pressed'), 'true');
+    }
+    await mobile.click('#demoViews [data-view=side]');
+    for (const [time, label] of [[30, '关键位'], [85, '起始']]) {
+      await mobile.locator('#mScrub').evaluate((slider, value) => {
+        slider.value = value;
+        slider.dispatchEvent(new Event('input'));
+      }, time);
+      await mobile.waitForFunction(text => document.querySelector('#modalPhases [aria-current=step]')?.textContent === text, label);
+    }
+    await mobile.click('#demoViews [data-view=motion]');
+    await mobile.locator('#modalPhases button').nth(2).click();
+    await mobile.click('#mSpeed');
+    await mobile.click('#mPlay');
+    await mobile.waitForFunction(() => document.querySelector('#mScrub').value !== '50');
+    assert.deepEqual(errors, []);
+    console.log('PASS mobile viewport, real service worker offline reload, exercise modal');
+  } finally {
+    await browser.close();
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => server.close());

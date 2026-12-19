@@ -1,0 +1,52 @@
+# Fit Studio 架构
+
+## 运行边界
+
+浏览器使用 index.html、CSS、按顺序加载的经典脚本、Canvas 和 localStorage，不需要构建。Node HTTP 只提供公开前端资源和同源 API。默认无数据库；配置后个人账号使用 SQLite 或 Supabase PostgREST。伙伴空间只依赖 Supabase。模型凭据只进入服务端。
+
+|模块|职责与依赖|
+|---|---|
+|js/figure.js、motion.js、exercises.js|43 项动作目录。Fig 按视角读取 6 帧图集。Motion 对姿势关键帧插值并绘制二维关节、器械、动作阶段和轨迹，与图片模式共享播放时钟|
+|js/plan.js、coach.js|篮球示例、问卷计划、周期处方、负荷建议、饮食及伤病周替换。app 通过 PL 接口访问两类计划|
+|js/training-tools.js、equipment.js|配重、热身、时长、周报、热力图和器械教学|
+|js/account.js、sync.js、backup.js|个人账号本地命名空间和三方合并、访客伙伴空间、备份校验和导入回滚|
+|js/plan-advisor.js、app.js|本地助手和提案校验、视图、导航、训练与休息双时钟、记录、恢复、备份和计划应用|
+|server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
+|account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
+|advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v26 共 62 项，导航联网优先，离线回退首页。API 不缓存|
+
+## HTTP 接口
+
+请求正文采用 JSON。账号 Cookie 仅在 /api 下使用。拒绝浏览器跨来源写入。响应中的配置状态不代表上游可达。
+
+|方法|路径|参数和结果|
+|---|---|---|
+|GET、HEAD|/、/index.html、/sw.js、/manifest.json、/js、/css、/icons 下的白名单文件|公开静态资源|
+|GET|/api/ping|ok、accounts、cloud、ai、sync|
+|POST|/api/account/register、/api/account/login|email、password。返回 id、email、revision、document 并设置会话|
+|POST|/api/account/logout|撤销当前会话，清 Cookie|
+|POST|/api/account/recovery|当前会话、accountId、password。返回仅展示一次的 recoveryCode|
+|POST|/api/account/reset|email、recoveryCode、password（新密码）。消费恢复码并撤销全部会话|
+|POST|/api/account/password|当前会话、accountId、password、newPassword。使恢复码和所有会话失效|
+|POST|/api/account/revoke|当前会话、accountId、password。退出所有设备|
+|POST|/api/account/delete|当前会话、accountId、password、confirm 值为 DELETE。删除个人账号行|
+|GET、PUT|/api/account/data|按会话读取。更新需 accountId、revision、document，版本冲突返回 409|
+|POST|/api/plan-advisor|有效会话、consent 为 true、messages、context。返回 reply、changes|
+|POST|/api/spaces、/api/join|deviceSeed，创建可带 nickname，加入需 code。返回 code、deviceId、role、token|
+|GET|/api/spaces/:code/profiles|成员读取共享档案|
+|PUT|/api/spaces/:code/profiles/:pid|仅当前设备前缀，写入 data、name、kind、owner|
+|DELETE|/api/spaces/:code|仅创建者，可删除空间及档案|
+
+## 数据与合并
+
+个人账号表 fit_accounts 以 UUID 为主键。邮箱唯一，password_hash 存盐和 scrypt 结果，recovery_hash 存高熵恢复码的摘要，sessions 存会话列表，auth_version 保护认证状态并发更新。训练文档 document 在 Supabase 为 JSONB，SQLite 为 JSON 文本，revision 用于版本比较。详见 [账号迁移](ACCOUNT_MIGRATION.md)。
+
+- 访客主档案 fitstudio_v1、档案列表 fitstudio_profiles 和其他 fitstudio_data_* 使用原键。账号以 fit-account、账号 ID 和冒号作前缀。逐组记录兼容旧 w/r 和 sets，计时轮次保存在 stepSeconds。
+- 个人账号约每 12 秒拉取，保存后防抖。上次同步基线与本地、远端做三方合并。单端变化取变化方，对象递归，列表按 ID、记录标识和出现次数合并，冲突标量和计划数组偏向本地。写冲突时重新读取，最多尝试五轮。大文档会增加带宽和存储压力。
+- 访客伙伴空间用 spaces.code 及 profiles 的 space_code、profile_id 联合主键，后者由设备 ID 与本地档案 ID 组成。签名绑定空间、设备和角色。约 30 秒轮询，伙伴副本只读，自己按整份档案推送。个人账号模式不启动此轮询。
+- 当前备份格式为 app=fit-studio、version=1，旧 fitstudio/entries 走合并导入。导入前保存快照，写入中失败尝试恢复原值。浏览器存储不提供跨标签事务。
+
+## 扩展点
+
+新增动作时同步维护动作 ID、姿势、三视角图集、器械、缓存清单和测试。对特殊支撑姿势在 Motion.pose 中增加约束。在 Motion.lesson 定义阶段名称与停看位置，播放器和画布用 Motion.stepAt 显示当前阶段。新增模型适配器应在服务端实现 `propose({instructions, context, messages})`，返回 `{reply, changes}`，保留会话校验、用户选择、超时和应用前预览。

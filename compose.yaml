@@ -1,0 +1,9 @@
+services:
+  fit:
+    build: .
+    ports:
+      - "127.0.0.1:8081:8081"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

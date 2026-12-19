@@ -1,0 +1,211 @@
+/* Short sessions, warm-ups, plate loading and weekly review. */
+const TrainingTools = (() => {
+  const plateDefaults = { bar: 20, plates: [20, 15, 10, 5, 2.5, 1.25] };
+
+  function minutesFor(items, warmupMinutes) {
+    const seconds = items.reduce((total, item) => {
+      const target = String(item.rx.r);
+      const range = target.match(/^(\d+)(?:[–-](\d+))?\s*(秒|分钟)/);
+      const work = range ? Number(range[2] || range[1]) * (range[3] === "分钟" ? 60 : 1) : target.includes('/侧') ? 55 : 40;
+      return total + item.sets * work + Math.max(0, item.sets - 1) * (item.rx.rest ?? 90) + 45;
+    }, 0);
+    return Math.ceil(warmupMinutes + seconds / 60);
+  }
+
+  function shorten(items, warmupMinutes, limit) {
+    const full = items.map(item => ({ ...item, sets: item.rx.s }));
+    if (!limit || minutesFor(full, warmupMinutes) <= limit || !items.length) return full;
+    const priority = [...items.filter(item => item.main), ...items.filter(item => !item.main)];
+    const chosen = priority.filter(item => item.completedSets > 0)
+      .map(item => ({ ...item, sets: Math.max(1, Math.min(item.rx.s, item.completedSets)) }));
+    for (const item of priority) {
+      if (item.completedSets > 0) continue;
+      const candidate = { ...item, sets: Math.min(2, item.rx.s) };
+      if (item.main && minutesFor([...chosen, candidate], warmupMinutes) > limit) candidate.sets = 1;
+      if (minutesFor([...chosen, candidate], warmupMinutes) <= limit) chosen.push(candidate);
+    }
+    if (!chosen.length) chosen.push({ ...priority[0], sets: 1 });
+    for (const item of chosen) {
+      while (item.sets < item.rx.s) {
+        item.sets++;
+        if (minutesFor(chosen, warmupMinutes) <= limit) continue;
+        item.sets--;
+        break;
+      }
+    }
+    const selected = new Map(chosen.map(item => [item.original, item]));
+    return items.map(item => selected.get(item.original)).filter(Boolean);
+  }
+
+  function loadPlates(target, bar, plates) {
+    if (![target, bar].every(n => Number.isFinite(n) && n >= 0 && n <= 1000) || target < bar) return null;
+    const barCents = Math.round(bar * 100);
+    const targetCents = Math.floor(target * 100 + 1e-8);
+    if (targetCents < barCents) return null;
+    const side = Math.floor((targetCents - barCents) / 2);
+    const sizes = [...new Set(plates.filter(n => Number.isFinite(n) && n >= 0.25 && n <= 100)
+      .map(n => Math.round(n * 100)))].sort((a, b) => b - a);
+    const count = new Array(side + 1).fill(Infinity);
+    const last = new Array(side + 1);
+    count[0] = 0;
+    for (let total = 1; total <= side; total++) {
+      for (const size of sizes) {
+        if (size > total || count[total - size] + 1 >= count[total]) continue;
+        count[total] = count[total - size] + 1;
+        last[total] = size;
+      }
+    }
+    let achieved = side;
+    while (achieved > 0 && !last[achieved]) achieved--;
+    const perSide = {};
+    for (let n = achieved; n > 0; n -= last[n]) {
+      const kg = last[n] / 100;
+      perSide[kg] = (perSide[kg] || 0) + 1;
+    }
+    return {
+      weight: (barCents + achieved * 2) / 100,
+      perSide: Object.entries(perSide).map(([kg, quantity]) => [Number(kg), quantity])
+        .sort(([a], [b]) => b - a)
+    };
+  }
+
+  function warmupSteps(weight, plateSettings) {
+    if (!Number.isFinite(weight) || weight <= 0) return [];
+    const steps = [];
+    const add = (w, reps) => {
+      if (w < weight && !steps.some(step => step.w === w)) steps.push({ w, r: reps });
+    };
+    if (plateSettings && plateSettings.bar > 0) add(plateSettings.bar, 8);
+    for (const [ratio, reps] of [[0.5, 8], [0.7, 5], [0.85, 3]]) {
+      const target = weight * ratio;
+      const load = plateSettings ? loadPlates(target, plateSettings.bar, plateSettings.plates) : null;
+      if (plateSettings && !load) continue;
+      add(load ? load.weight : Math.floor(target * 2) / 2, reps);
+    }
+    return steps;
+  }
+
+  function summarizeWeek({ dates, days, logs, setsOf, warmups, unitFor }) {
+    const dateSet = new Set(dates);
+    const workouts = new Map();
+    const past = new Map();
+    const present = new Map();
+    let sets = 0;
+    let warmupSets = 0;
+
+    for (const rec of logs) {
+      if (!rec.d || rec.d > dates[dates.length - 1]) continue;
+      const inWeek = dateSet.has(rec.d);
+      for (const set of setsOf(rec)) {
+        const r = Number(set.r), w = Number(set.w) || 0;
+        if (!Number.isFinite(r) || !Number.isFinite(w) || r <= 0 || w < 0) continue;
+        if (inWeek) {
+          sets++;
+          if (!workouts.has(rec.d)) workouts.set(rec.d, new Set());
+          workouts.get(rec.d).add(rec.id);
+        }
+        const unit = unitFor(rec.id);
+        const measurements = [[`${rec.id}|r|${w}`, { id: rec.id, value: r, unit, r, w }]];
+        if (unit.startsWith('次') && w > 0) measurements.push([`${rec.id}|w|${r}`, { id: rec.id, value: w, unit: 'kg', r, w }]);
+        const best = inWeek ? present : past;
+        for (const [key, record] of measurements) {
+          if (!best.has(key) || record.value > best.get(key).value) best.set(key, record);
+        }
+      }
+    }
+    const improvements = new Map();
+    for (const [key, record] of present) {
+      const previous = past.get(key);
+      if (!previous || record.value <= previous.value) continue;
+      const change = (record.value - previous.value) / previous.value;
+      if (!improvements.has(record.id) || improvements.get(record.id).change < change) {
+        improvements.set(record.id, { ...record, before: previous.value, change });
+      }
+    }
+
+    const summary = dates.map(date => {
+      const day = days[date];
+      const exercises = workouts.get(date)?.size || 0;
+      warmupSets += Object.values(warmups[date] || {}).reduce((total, rows) => total + rows.length, 0);
+      return { ...day, date, exercises };
+    });
+    return {
+      days: summary,
+      plannedGym: summary.filter(day => day.gym).length,
+      completedGym: summary.filter(day => day.gym && day.done).length,
+      loggedGym: summary.filter(day => day.gym && day.exercises && !day.done).length,
+      court: summary.filter(day => day.court?.practice).length,
+      matches: summary.filter(day => day.court?.game).length,
+      sets,
+      warmupSets,
+      improvements: [...improvements.values()].sort((a, b) => b.change - a.change)
+    };
+  }
+
+  const validSet = set => {
+    const reps = Number(set?.r), weight = Number(set?.w ?? 0);
+    return Number.isFinite(reps) && reps > 0 && Number.isFinite(weight) && weight >= 0;
+  };
+
+  // 同日分次记录合并展示。记组面板只取当前训练日之前的数据。
+  function exerciseHistory(logs, setsOf, onlyId, before) {
+    const grouped = new Map();
+    for (const rec of logs) {
+      if (typeof rec?.id !== 'string' || !rec.id || (onlyId && rec.id !== onlyId)) continue;
+      if (typeof rec.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rec.d) || (before && rec.d >= before)) continue;
+      const sets = setsOf(rec).filter(validSet);
+      if (!sets.length && !rec.pain) continue;
+      if (!grouped.has(rec.id)) grouped.set(rec.id, new Map());
+      const days = grouped.get(rec.id);
+      if (!days.has(rec.d)) days.set(rec.d, { date: rec.d, sets: [], pain: false });
+      const day = days.get(rec.d);
+      for (const set of sets) day.sets.push(set);
+      if (rec.pain) day.pain = true;
+    }
+    const history = new Map();
+    for (const [id, days] of grouped) {
+      history.set(id, Array.from(days.values()).sort((a,b) => b.date.localeCompare(a.date)));
+    }
+    return history;
+  }
+
+  function summarizeTrainingDays(dates, store, setsOf) {
+    const days = new Map(dates.map(date => {
+      const checks = Array.isArray(store.exDone[date]) ? store.exDone[date].filter(id => typeof id === 'string') : [];
+      const warmupSets = Object.values(store.warmupDone[date] || {}).reduce((count, rows) =>
+        count + (Array.isArray(rows) ? rows.filter(validSet).length : 0), 0);
+      return [date, {
+        timedRounds: Object.values(store.stepSeconds?.[date] || {}).some(rounds => Array.isArray(rounds) && rounds.length),
+        sets: 0,
+        exercises: new Map(checks.map(id => [id, 0])),
+        completed: Boolean(store.done[date]),
+        lifts: [],
+        practice: Boolean(store.courtByDay[date]?.practice),
+        game: Boolean(store.courtByDay[date]?.game),
+        warmupSets,
+        prepSteps: Array.isArray(store.prepDone[date]) ? store.prepDone[date].length : 0,
+        recoverySteps: Array.isArray(store.coolDone[date]) ? store.coolDone[date].length : 0
+      }];
+    }));
+    for (const record of store.logs) {
+      const day = days.get(record?.d);
+      if (!day || !record.id) continue;
+      const count = setsOf(record).filter(validSet).length;
+      if (!count) continue;
+      day.sets += count;
+      day.exercises.set(record.id, (day.exercises.get(record.id) || 0) + count);
+    }
+    for (const lift of store.lifts) {
+      const day = days.get(lift?.d);
+      if (day && lift.id && validSet(lift)) day.lifts.push(lift);
+    }
+    for (const day of days.values()) {
+      const active = day.completed || day.exercises.size || day.lifts.length || day.practice || day.game ||
+        day.timedRounds || day.warmupSets || day.prepSteps || day.recoverySteps;
+      day.level = day.sets >= 13 ? 4 : day.sets >= 8 ? 3 : day.sets >= 4 ? 2 : active ? 1 : 0;
+    }
+    return days;
+  }
+
+  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory };
+})();

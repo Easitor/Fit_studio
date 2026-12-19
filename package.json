@@ -1,0 +1,32 @@
+{
+  "name": "fit-studio",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "description": "Fit Studio · 健身焚诀 — 训练计划 + 云同步",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/run.cjs",
+    "check:release": "node tools/check-release.cjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Easitor/Fit_studio.git"
+  },
+  "homepage": "https://github.com/Easitor/Fit_studio#readme",
+  "bugs": {
+    "url": "https://github.com/Easitor/Fit_studio/issues"
+  },
+  "keywords": [
+    "fitness",
+    "workout",
+    "pwa",
+    "training-log",
+    "offline",
+    "canvas"
+  ]
+}

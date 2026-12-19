@@ -1,0 +1,131 @@
+# Fit Studio · 健身焚诀
+
+[![CI](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml)
+
+Fit Studio 是一个中文健身 PWA，默认单机使用，首次完整加载后支持离线训练。账号、伙伴空间和联网助手为可选自托管能力。SQLite 多会话和浏览器离线流程已做本地验证，Supabase 与 OpenAI 仅使用模拟服务验证。
+
+**What is this?** A local-first workout planner and training log with a Chinese interface.  
+**Features** include personalized plans, timers, progress charts and 43 animated exercise guides.  
+**Offline** training is available after the first successful load.  
+**Optional services** include account sync, shared spaces and an OpenAI-compatible plan assistant.  
+**Quick start** with Node.js 22.13+ by running `node server.js` and opening http://127.0.0.1:8081.  
+**License** is [MIT](LICENSE). See [asset credits](CREDITS.md).
+
+![训练主页，桌面浏览器](docs/images/training.png)
+
+[查看 390 像素宽的手机动作库截图](docs/images/library.png)
+
+## 先试一次训练
+
+1. 使用 Node.js 22.13+。解压后在包含 package.json 的目录运行 `node server.js` 或 `npm start`。无需安装 npm 包或构建前端。
+2. 打开 [http://127.0.0.1:8081](http://127.0.0.1:8081)。不要直接双击 HTML。默认展示篮球示例计划，可切换到「我的计划」或新建档案，填写问卷生成 12 周计划。
+3. 点周历里的力量日，试用「示范」「记组」和休息计时。在「数据记录」查看热力图、体重和力量趋势，导出 JSON 留底。备份是明文，请放在私密位置。
+4. 「训练计划助手」默认提供本地规则建议，例如“周五只能在宿舍练 20 分钟”。确认预览后才改计划，已应用建议可撤销。
+5. 首次联网加载完成后可断网重载。支持安装的浏览器可使用安装菜单或添加到主屏幕。后台和锁屏可能延迟提醒，未保存的计时刷新后丢失。
+
+在「数据记录 → 动作历史」选择动作，点柱形条或选择训练日期，可将当天正式组与前一次训练逐组对照。柱形条展示最近六个有记录的训练日，日期菜单保留更早记录。记组时展开「对照前两次训练」，可查看所选日期之前的重量、完成量、RPE、不适标记和当天备注。历史数据只读，不包含单独录入的主项力量或热身组。旧记录没有单位时按当前动作处方推断。
+
+还包括热身组、配重、恢复、伤病调整、运动日、器械教学、动作替换、周期复盘及饮食模板。43 个动作各有三个视角和两个姿势，支持暂停、拖动和变速。默认显示连续关节示意。先用 0.5× 慢放观察轨迹，再点高亮栏中的动作阶段停看，拖动进度或切换三视角 AI 分解图对照。动作轨迹为教学近似，未经逐帧专业校验。[查看手机端示范](docs/images/motion.png)。训练、营养和伤病内容仅作记录和参考，不替代专业评估。
+
+## 本地开发
+
+原生 HTML、CSS、经典 JS、Canvas、localStorage、Service Worker 和 Node HTTP。服务端只使用内置模块。修改代码后重启服务，前端开发可在浏览器开发者工具中临时绕过 Service Worker。更新静态资源时同步递增 index.html、js/figure.js 与 sw.js 中的缓存版本，离线测试会自动读取 sw.js。
+
+```sh
+node --version
+npm test
+```
+
+核心测试也可直接运行 `node tests/run.cjs`。每次使用随机本机端口、内存 SQLite 和模拟上游。可选浏览器测试见 [测试报告](docs/TEST_REPORT.md)。目录、接口和存储模型见 [架构说明](docs/ARCHITECTURE.md)。
+
+发布前在干净的源码目录运行 `npm run check:release`。它按文件和行号列出仓库及邮箱占位符、错误缓存号和已删除文档的引用。发现问题时退出码为 1。它独立于 `npm test`，不修改文件，也不检查真实服务配置或密钥。
+
+### 启用本机账号
+
+仅在没有 .env 时将 [.env.example](.env.example) 复制为 .env。用下列命令每次生成一个独立随机值，分别填写需要的签名配置。保存好配置，不要把值提交到版本库或聊天。
+
+```sh
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+在 .env 中将 `FIT_ACCOUNT_FILE` 设为 `./fit-local.sqlite`，填写 `FIT_AUTH_SECRET`，保留 Supabase 变量为空。使用 `node --env-file=.env server.js` 启动。首次注册会自动创建表。生产建议使用应用目录外持久卷。默认启动命令只读进程环境，不自动读取 .env。环境变量已存在时优先于 .env。
+
+|配置|说明|
+|---|---|
+|HOST、PORT|默认 127.0.0.1 和 8081。容器按需设 0.0.0.0，并限制外部直连|
+|FIT_AUTH_SECRET|账号独立签名密钥，至少 32 字符。更换后需重新登录|
+|FIT_ACCOUNT_FILE|SQLite 文件路径。不要与完整 Supabase 配置混用|
+|SUPABASE_URL|项目 HTTPS 根地址，服务端从 /rest/v1 读写|
+|FIT_SUPABASE_SECRET_KEY|仅服务端使用。旧式 SUPABASE_SERVICE_ROLE_KEY 可替代，前者优先|
+|SYNC_SECRET|独立于账号、数据库和模型的随机密钥，至少 32 字符。配合 Supabase 开启伙伴空间|
+|FIT_AI_API_KEY、OPENAI_API_KEY|两个选一个，前者优先。需同时开启账号|
+|FIT_AI_BASE_URL、FIT_AI_MODEL|默认 https://api.openai.com/v1 和 gpt-4.1-mini。只配置可信 HTTPS 兼容服务|
+
+### Supabase 与部署
+
+1. 用隔离项目预演，备份后验证还原。新建账号库时确认 SQL 当前 schema 是 public，再执行 [accounts.sql](accounts.sql)。需要伙伴空间时，先确定 public.spaces 与 public.profiles 都不存在，再执行 [spaces.sql](spaces.sql)。不要对已有库自动执行，尤其要核对同名 profiles 表。自定义 schema 需另行配置 PostgREST 与服务端访问方式。
+2. 服务器设置上表变量。只开个人账号时无需 SYNC_SECRET。只开空间时无需 FIT_AUTH_SECRET。不再使用匿名密钥。检查 RLS、授权、数据隔离和服务角色最小权限，见 [安全审查](docs/SECURITY_AUDIT.md)。
+3. 将解压目录部署到独立域名根路径，通过进程管理器运行 `node server.js`，平台注入配置。使用 HTTPS 反向代理并保留原始 Host，关闭 API 缓存，限制请求体和访问频率。不要用静态目录服务直接公开整个仓库。代理日志避免记录空间码、Cookie、请求头和正文。
+4. 访问 [/api/ping](http://127.0.0.1:8081/api/ping)，核对 accounts、cloud、ai。它们只表示配置条件满足。用两个独立浏览器和合成数据验证跨端同步、离线重连、冲突和回滚，完成部署检查。
+5. 登录后可勾选联网 AI。服务端 OpenAIProvider 调用 Chat Completions，需要 JSON 输出和 max_completion_tokens 支持。未配置、未同意或服务失败时使用本地建议。无 Gemini，也没有拍照识别。不要把密钥放进 js/、HTML 或浏览器存储。
+
+### 账号安全与找回
+
+1. 登录后在「账号与同步 → 账号安全与注销」输入当前密码，选择生成恢复码。将它单独存到密码管理器。换发立即停用旧码。不要把恢复码发给维护者。
+2. 忘记密码时，在「忘记密码？用恢复码重置」输入邮箱、恢复码和新密码，再次输入新密码确认。成功后旧码失效，所有设备需重新登录。重新登录后请生成新的恢复码。
+3. 账号使用有服务端记录的签名 Cookie。每个账号最多 12 个会话，期限 30 天。普通退出吊销本次会话；修改密码、恢复密码或选择「退出所有设备」会吊销全部会话。改密需要当前密码和两次一致的新密码，同时停用恢复码。
+4. 注销前先导出。提交当前密码、输入 DELETE 并确认后永久删除服务端个人账号行及其中的训练文档。浏览器离线副本、伙伴空间、独立备份和导出文件需要单独处理。
+
+### 已知限制
+
+旧版采用无状态签名 Cookie，退出只清除浏览器 Cookie，未提供找回密码或自助注销。升级后旧 Cookie 失效，需要重新登录。当前版本支持服务端撤销会话、一次性恢复码和自助注销。
+
+限流计数只保存在当前 Node 进程，重启会重置，多实例间不共享。服务端按连接地址（`req.socket.remoteAddress`）计数，账号相关操作还按邮箱或账号 ID 限制。反向代理后的多个用户可能共用同一地址配额。公网部署前请在可信入口配置跨实例限流并验证代理拓扑。
+
+未提供邮箱验证、邮件链接或短信找回。既无密码又无事先保存的恢复码时无法自助恢复。多人公网部署前请审阅 [部署检查](docs/DEPLOYMENT_CHECKLIST.md) 与 [隐私说明](docs/PRIVACY.md)。
+
+### Docker 单机示例
+
+安装 Docker Compose 后，在根目录运行 `docker compose up --build -d`。默认不启用账号，仅映射到本机 8081。用 `docker compose down` 停止。镜像以非 root 用户运行，示例根文件系统只读。若启用 SQLite，另挂载允许容器 node 用户写入的持久目录并在运行时提供配置。不要将密钥复制到镜像。
+
+如需启用 SQLite 账号，可将下面的设置合并到本机 Compose 文件的 `services.fit` 下。默认示例仍只提供离线功能。
+
+```yaml
+services:
+  fit:
+    env_file: [.env]
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8081"
+      FIT_ACCOUNT_FILE: /data/fit.sqlite
+    volumes:
+      - ./data:/data:rw
+```
+
+在宿主机预先创建 `./data`，允许容器内的 `node` 用户（UID 1000）写入目录及 SQLite 辅助文件。按「启用本机账号」在本机 `.env` 配置独立的 `FIT_AUTH_SECRET`，保留 Supabase 配置为空。仅在运行时注入密钥，勿将密钥或数据目录提交到仓库或打入镜像。保留只读根文件系统和本地端口映射。
+
+### 旧版升级
+
+- 先阅读 [账号迁移说明](docs/ACCOUNT_MIGRATION.md)。已有 Supabase 账号表需管理员手动迁移，SQLite 首次使用时自动补列。旧版 Cookie 需重新登录。
+
+- 保留旧压缩包、服务配置和库快照。每台设备先导出。保持原域名、协议、端口才能沿用同源存储。跨站迁移用 JSON。全量导入会替换档案列表，单档案按 ID 合并覆盖。仅导入可信备份。
+- 个人账号沿用原表及存储键。新浏览器直接登录。首次注册时可勾选合并设备访客记录。多端使用同一账号时先确认第一台已同步。退出后浏览器仍有离线副本。
+- 伙伴空间协议为 3，新建和加入改用设备随机种子。保持原有独立强 SYNC_SECRET 时，原签名令牌仍可用。若曾使用匿名密钥作后备，必须新设随机密钥。重新加入会生成新设备标识，可能产生并列档案，无法自动恢复原创建者权限。先在隔离副本确认历史归属与管理员处置方案，保留旧行，禁止直接覆盖上线。
+- 更新后确认缓存 fitstudio-v26。回滚时切回备份代码和对应配置，重新发布带新缓存标识的静态资源。先核对变更期间新增记录，再决定如何合并，避免用旧库覆盖当前数据。
+
+## 常见问题
+
+|现象|处理|
+|---|---|
+|地址打不开|确认工作目录和端口，检查终端启动信息。端口冲突时更换 PORT|
+|账号按钮不可用|确认启动时加载 .env、签名值长度、Node 版本和 SQLite 文件夹写权限|
+|同步暂缓|保留本机记录并导出，检查网络、登录状态、库授权和配额。不要直接清空站点数据|
+|动作图或更新版本不对|联网完成首次安装，关闭旧标签后重开，检查 SW 版本与静态资源响应|
+|改动静态资源后如何更新离线缓存|同步递增 `sw.js` 的 CACHE 与 ASSETS、`index.html` 的 CSS 和脚本、`js/figure.js` 的图集版本。离线测试自动推导旧缓存列表。运行 `npm test` 检查一致性|
+|模型不可用|确认已登录并勾选联网，检查服务端配置、模型权限及兼容格式|
+
+[贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全反馈](SECURITY.md) · [隐私说明](docs/PRIVACY.md) · [变更记录](CHANGELOG.md) · [部署检查](docs/DEPLOYMENT_CHECKLIST.md)
+
+## 许可
+
+代码采用 [MIT](LICENSE)。素材信息和权利确认事项见 [CREDITS](CREDITS.md)。

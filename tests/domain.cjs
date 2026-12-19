@@ -1,0 +1,145 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const source = ['exercises', 'plan', 'coach', 'equipment', 'training-tools', 'plan-advisor', 'backup']
+  .map(name => fs.readFileSync('js/' + name + '.js', 'utf8')).join('\n');
+const { PLAN, EX, Coach, Equipment, T, A, Backup } = vm.runInNewContext(source +
+  '\n({PLAN, EX, Coach, Equipment, T: TrainingTools, A: PlanAdvisor, Backup})');
+assert.equal(PLAN.phaseOfWeek(1), 1);
+assert.equal(PLAN.isDeload(4), true);
+assert.ok(Equipment.items.length);
+for (const primary of ['strength', 'hypertrophy', 'sport', 'fatloss']) {
+  const q = { ...Coach.defaultQ(), primary, goals: [primary], blocked: [2], sport: 'basketball', sportDays: [3] };
+  const p = Coach.buildPlan(Coach.generate(q));
+  assert.equal(p.WEEK_MAP[2], 'R');
+  assert.equal(p.WEEK_MAP[3], 'SP');
+  const gym = Object.values(p.SESSIONS).filter(s => s.gym);
+  assert.ok(gym.length);
+  for (const s of gym) {
+    assert.ok(s.ex.every(id => EX[id]));
+    const variant = Coach.injurySession(s);
+    assert.ok(variant.ex.length && variant.ex.every(id => EX[id]));
+    assert.ok(variant.cooldown.length);
+  }
+}
+assert.equal(T.loadPlates(85, 20, [20, 10, 2.5]).weight, 85);
+assert.ok(T.warmupSteps(85, T.plateDefaults).every(step => step.w < 85));
+const day = '2026-06-01';
+const summary = T.summarizeWeek({
+  dates: [day], days: { [day]: { gym: true, done: true } }, setsOf: x => [x], unitFor: () => '次',
+  warmups: { [day]: { squat: [{ r: 8 }] } },
+  logs: ['2026-05-30', day].map((d, i) => ({ d, id: 'bb-squat', w: 50, r: 6 + i }))
+});
+assert.equal(summary.completedGym, 1);
+assert.equal(summary.improvements[0].before, 6);
+assert.equal(summary.warmupSets, 1);
+console.log('PASS plans, equipment, injury variants, warm-up, weekly progress');
+
+const records = [
+  { d: '2026-05-01', id: 'plank', r: 30 },
+  { d: day, id: 'plank', sets: [{ r: 35, unit: '秒' }, { r: 0 }, null] },
+  { d: day, id: 'plank', pain: true, sets: [{ r: 25, unit: '秒' }] },
+  { d: '2026-04-01', id: 'plank', pain: true, sets: [] },
+  { d: day, id: 'bb-row', sets: [{ w: 50, r: 5 }, { w: -1, r: 5 }] },
+  { d: day, id: 'invalid', sets: [{ r: Infinity }] }
+];
+const setsOf = rec => rec.sets || [rec];
+const history = T.exerciseHistory(records, setsOf);
+assert.equal(history.size, 2);
+assert.equal(history.get('bb-row')[0].sets.length, 1);
+assert.deepEqual(Array.from(history.get('plank'), d => d.date), [day, '2026-05-01', '2026-04-01']);
+assert.deepEqual(Array.from(history.get('plank')[0].sets, s => s.r), [35, 25]);
+assert.ok(history.get('plank')[0].pain && history.get('plank')[2].pain);
+const earlier = T.exerciseHistory(records, setsOf, 'plank', day);
+assert.equal(earlier.size, 1);
+assert.equal(earlier.get('plank')[0].sets[0].r, 30);
+assert.equal(records[1].sets.length, 3);
+console.log('PASS exercise history, same-day grouping, prior dates, legacy sets and pain flags');
+
+const context = { reference: day, scope: 'week', lowerKeys: [], catalog: EX, sessions: PLAN.SESSIONS,
+  days: [{ target: day, date: day, label: '周一', weekday: 1, session: 'A',
+    exercises: [{ id: 'bb-squat', sets: 4, reps: '8' }] }] };
+const suggest = content => A.suggest([{ role: 'user', content }], context).changes;
+const changes = suggest('宿舍徒手练 20 分钟');
+assert.equal(A.validate(changes, context)[0].exercises[0].id, 'bw-squat');
+assert.equal(A.validate(suggest('受伤了'), context, true)[0].session, 'R');
+context.days[0].locked = true;
+assert.equal(A.validate(changes, context), null);
+const backup = Backup.collect({ active: 'cloud:other', list: [
+  { id: 'me', name: 'Test', kind: 'me' }, { id: 'cloud:other', cloud: true }
+] }, () => ({ logs: [] }), () => null);
+assert.equal(backup.profiles.active, 'me');
+assert.deepEqual(Object.keys(backup.data), ['me']);
+assert.equal(backup.profiles.list.length, 1);
+assert.ok(!('sync' in backup) && Backup.valid(backup));
+for (const invalid of [null, [], { profiles: backup.profiles, data: [] }]) {
+  assert.equal(Backup.valid(invalid), false);
+}
+backup.data.me.logs = 1;
+assert.ok(!Backup.valid(backup));
+console.log('PASS local assistant, locked dates, backup scope and import validation');
+
+const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+assert.equal(manifest.display, 'standalone');
+assert.equal(manifest.start_url, '.');
+for (const icon of manifest.icons) {
+  const bytes = fs.readFileSync(icon.src);
+  assert.equal(bytes.readUInt32BE(16) + 'x' + bytes.readUInt32BE(20), icon.sizes);
+}
+console.log('PASS PWA manifest and PNG dimensions');
+
+const data = new Map([['old', 'saved']]);
+const disk = {
+  getItem: key => data.get(key) ?? null,
+  removeItem: key => data.delete(key),
+  setItem(key, value) {
+    if (key === 'full') throw new Error('quota');
+    data.set(key, value);
+  }
+};
+assert.throws(() => Backup.commit(disk, [['old', 'change'], ['new', 'insert'], ['full', 'stop']]), /quota/);
+assert.deepEqual([...data], [['old', 'saved']]);
+console.log('PASS simulated import quota rollback');
+
+const marker = '<img src=x onerror=alert(1)>';
+const legacy = { d: day, id: 'bb-row', w: 12, r: 5 };
+assert.ok(Backup.validStore({ logs: [legacy], lifts: [legacy], bw: [{ d: day, v: 70 }] }));
+assert.ok(Backup.validStore({ logs: [{ ...legacy, sets: [{ w: 10, r: 5 }] }] }));
+for (const bad of [
+  { bw: [{ d: '2025-02-29', v: 70 }] }, { lifts: [{ ...legacy, w: marker }] },
+  { logs: [{ ...legacy, sets: [{ w: marker }] }] }, { lifts: [{ ...legacy, id: marker }] },
+  { logs: [{ ...legacy, sets: [null] }] }, { logs: [{ ...legacy, id: marker }] },
+  { lifts: [{ ...legacy, d: marker }] }, { bw: [{ d: day, v: Infinity }] }
+]) {
+  backup.data.me = bad;
+  assert.equal(Backup.valid(backup), false);
+}
+assert.doesNotMatch(JSON.stringify(PLAN.INJURY), /右手|伤手/);
+assert.doesNotMatch(JSON.stringify(Coach.injurySession(PLAN.SESSIONS.A)), /右手|伤手/);
+console.log('PASS nested backup records, legacy support and neutral injury template');
+
+const motion = vm.runInNewContext(fs.readFileSync('js/motion.js', 'utf8') + '\nMotion');
+for (const [id, ex] of Object.entries(EX)) {
+  const values = t => JSON.stringify(motion.pose(id, ex, t));
+  const points = t => Array.from(values(t).matchAll(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/g), m => Number(m[0]));
+  const steps = motion.lesson(id, ex);
+  assert.equal(steps[0].t, 0, id);
+  assert.ok(steps.every(({ t, label }, i) => t < 1 && (!i || t > steps[i-1].t) && /[一-龥]/.test(label)), id);
+  steps.forEach((step, i) => {
+    assert.equal(motion.stepAt(steps, step.t), i, id);
+    assert.ok(!values(step.t).includes('null'), id);
+  });
+  const first = points(0);
+  assert.ok(first.length >= 30, id);
+  assert.ok(first.every((x,i) => Math.abs(x-points(0.999999)[i]) < 0.1), id);
+  const seen = new Set();
+  for (let i=0;i<120;i++) {
+    const frame = values(i/120);
+    assert.ok(!frame.includes('null'), id);
+    seen.add(frame);
+  }
+  assert.ok(seen.size > 25, id);
+}
+console.log('PASS continuous rig sampling and loop closure for 43 exercises');
