@@ -35,6 +35,30 @@ async function main() {
       await page.waitForSelector('#weekStrip > *');
       return page;
     }
+    // Route the entire project subpath to the test server. No external network.
+    const pages = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1440, height: 960 } });
+    const unexpected = [];
+    const prefix = 'https://easitor.github.io/Fit_studio/';
+    await pages.route('**/*', async route => {
+      const url = route.request().url();
+      if (!url.startsWith(prefix)) {
+        unexpected.push(url);
+        return route.abort();
+      }
+      const response = await fetch(origin + '/' + url.slice(prefix.length));
+      return route.fulfill({ status: response.status, contentType: response.headers.get('content-type'),
+        body: Buffer.from(await response.arrayBuffer()) });
+    });
+    await pages.goto(prefix);
+    await pages.click('#guideSkip');
+    await pages.click('.nav-item[data-page="sync"]');
+    assert.ok(await pages.isHidden('#accountLogin') && await pages.isHidden('#legacySync'));
+    assert.ok(await pages.isVisible('#pagesExport'));
+    await pages.waitForLoadState('networkidle');
+    assert.deepEqual(unexpected, []);
+    await pages.close();
+    console.log('PASS GitHub Pages project path, local backup and no API probes');
+
     const page = await open(1440, 960);
     const nav = name => page.click('.nav-item[data-page="' + name + '"]');
     const screenshot = async (p, name) => {

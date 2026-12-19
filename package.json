@@ -1,6 +1,6 @@
 {
   "name": "fit-studio",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Fit Studio · 健身焚诀 — 训练计划 + 云同步",
   "main": "server.js",
@@ -17,7 +17,7 @@
     "type": "git",
     "url": "git+https://github.com/Easitor/Fit_studio.git"
   },
-  "homepage": "https://github.com/Easitor/Fit_studio#readme",
+  "homepage": "https://easitor.github.io/Fit_studio/",
   "bugs": {
     "url": "https://github.com/Easitor/Fit_studio/issues"
   },

@@ -14,7 +14,11 @@
 |server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
 |account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
 |advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
-|manifest.json、sw.js|应用图标和启动设置。预缓存 v26 共 62 项，导航联网优先，离线回退首页。API 不缓存|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v27 共 62 项，导航联网优先，离线回退首页。API 不缓存|
+
+## GitHub Pages 网页版
+
+`gh-pages` 分支仅包含首页、manifest、Service Worker、样式、经典脚本、图标和图集，以及禁用 Jekyll 的空文件。页面使用相对资源路径，在 github.io 上不探测或调用自托管 API。个人记录保存在浏览器中。同一域名下的项目共享浏览器存储来源，敏感数据建议使用独立域名自托管。
 
 ## HTTP 接口
 

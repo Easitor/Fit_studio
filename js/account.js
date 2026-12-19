@@ -4,12 +4,13 @@ const Account = (() => {
   const disk = window.localStorage;
   const marker = 'fitstudio_account_v1';
   const read = key => { try { return JSON.parse(disk.getItem(key)); } catch { return null; } };
-  let user = read(marker);
+  const staticSite = location.hostname.endsWith('.github.io');
+  let user = staticSite ? null : read(marker);
   const prefix = user ? 'fit-account:' + user.id + ':' : '';
   const baseKey = prefix + 'sync-base';
   let base = user ? read(baseKey) : null;
   let status = '', busy = null, timer = null, notify = () => {};
-  let features = {};
+  let features = { staticSite };
   const scoped = /^fitstudio_(v1|profiles|data_.+|preimport_v1|lastexport_v1)(:bak)?$/;
   const dataset = /^fitstudio_(v1|profiles|data_[A-Za-z0-9_-]{1,80})$/;
   const physical = key => user && scoped.test(key) ? prefix + key : key;
@@ -87,6 +88,7 @@ const Account = (() => {
   }
 
   async function api(path, method = 'GET', value) {
+    if (staticSite) throw new Error('网页版仅支持本机训练。');
     const result = await fetch('/api/' + path, {
       method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
       body: value === undefined ? undefined : JSON.stringify(value), signal: AbortSignal.timeout(35000)
@@ -244,6 +246,7 @@ const Account = (() => {
     });
   }
   function init(callback) {
+    if (staticSite) return;
     bindSecurity();
     notify = callback;
     api('ping').then(result => { features = result; notify('status'); }).catch(() => {});

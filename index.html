@@ -2,10 +2,12 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=26">
-  <link rel="stylesheet" href="css/workout-update.css?v=26">
+  <link rel="stylesheet" href="css/style.css?v=27">
+  <link rel="stylesheet" href="css/workout-update.css?v=27">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -715,6 +717,11 @@
     <!-- ===== 页面：账号与同步 ===== -->
     <section class="page" id="page-sync">
       <div class="page-head"><h2>账号与同步</h2><p>手机和电脑使用同一个邮箱和密码，训练计划、逐组记录和体重会自动同步。</p></div>
+      <div id="localBackup" class="content-card" hidden>
+        <h3>本机备份</h3>
+        <p class="note">训练记录保存在当前浏览器。换机或清除站点数据前请导出备份，在新设备的「数据记录」页导入。备份含个人信息，请妥善保管。</p>
+        <button class="btn primary" type="button" id="pagesExport">导出 JSON 备份</button>
+      </div>
       <div class="content-card account-card">
         <h3>个人账号</h3>
         <p class="note">登录后自动同步账号内的问卷、伤病信息、训练记录和笔记。退出后本机仍保留副本，请使用私人设备。</p>
@@ -1025,17 +1032,17 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=26"></script>
-<script src="js/motion.js?v=26"></script>
-<script src="js/exercises.js?v=26"></script>
-<script src="js/plan.js?v=26"></script>
-<script src="js/coach.js?v=26"></script>
-<script src="js/sync.js?v=26"></script>
-<script src="js/training-tools.js?v=26"></script>
-<script src="js/account.js?v=26"></script>
-<script src="js/plan-advisor.js?v=26"></script>
-<script src="js/equipment.js?v=26"></script>
-<script src="js/backup.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
+<script src="js/figure.js?v=27"></script>
+<script src="js/motion.js?v=27"></script>
+<script src="js/exercises.js?v=27"></script>
+<script src="js/plan.js?v=27"></script>
+<script src="js/coach.js?v=27"></script>
+<script src="js/sync.js?v=27"></script>
+<script src="js/training-tools.js?v=27"></script>
+<script src="js/account.js?v=27"></script>
+<script src="js/plan-advisor.js?v=27"></script>
+<script src="js/equipment.js?v=27"></script>
+<script src="js/backup.js?v=27"></script>
+<script src="js/app.js?v=27"></script>
 </body>
 </html>

@@ -2781,6 +2781,13 @@
   const accountStatus = $('accountStatus');
   let showAccountForm = false;
   function renderAccount() {
+    if (Account.features.staticSite) {
+      $('legacySync').hidden = true;
+      $('page-sync').querySelector('.account-card').hidden = true;
+      $('page-sync').querySelector('.page-head p').textContent = '网页版仅在本机保存。账号、伙伴同步和联网 AI 需要自托管服务。';
+      $('localBackup').hidden = false;
+      return;
+    }
     const signedIn = !!Account.user;
     $('legacySync').hidden = signedIn;
     $('accountForm').hidden = signedIn && !showAccountForm;
@@ -3155,7 +3162,7 @@
       (last ? ` · 上次导出 ${escapeHtml(last)}` : ' · 尚未导出过备份') +
       (storageProblem ? ' · <b class="warn">写入曾失败，请立即导出</b>' : '');
   }
-  $('btnExport').onclick = openExport;
+  $('btnExport').onclick = $('pagesExport').onclick = openExport;
   $('btnImport').onclick = () => $('importFile').click();
   $('importFile').onchange = async e => {
     const f = e.target.files && e.target.files[0];
@@ -3221,7 +3228,7 @@
   function renderStatus() {
     const bar = $('statusBar');
     const msgs = [];
-    if (!navigator.onLine) msgs.push('📴 离线中：训练与记录照常保存在本机，联网后自动同步');
+    if (!navigator.onLine) msgs.push('📴 离线中：训练与记录照常保存在本机' + (Account.user || Sync.available() ? '，联网后自动同步' : ''));
     if (storageProblem) msgs.push('⚠ 存储写入失败：请导出备份或清理旧记录');
     if (recoverNotice) msgs.push('🛟 ' + recoverNotice);
     if (!msgs.length) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
@@ -3308,7 +3315,7 @@
       if (!Sync.cfg) goPage('sync');
     }
   }
-  if (!Account.user) Sync.init(type => {
+  if (!Account.features.staticSite && !Account.user) Sync.init(type => {
     reloadFromStorage();
     renderAll();
     if (type === 'update' && isRo()) toast('☁ ' + (activeProfile().owner || '对方') + ' 的记录已更新');

@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml)
 
+**[打开 Fit Studio 网页版](https://easitor.github.io/Fit_studio/)** · [下载 1.0.0 正式版](https://github.com/Easitor/Fit_studio/releases/tag/v1.0.0)
+
+网页版使用 GitHub Pages，训练记录保存在当前浏览器。换设备前请导出 JSON 并在新设备导入。首次在线加载完成后可离线训练。账号、伙伴空间和联网 AI 需另行部署下方的 Node 服务。
+
 Fit Studio 是一个中文健身 PWA，默认单机使用，首次完整加载后支持离线训练。账号、伙伴空间和联网助手为可选自托管能力。SQLite 多会话和浏览器离线流程已做本地验证，Supabase 与 OpenAI 仅使用模拟服务验证。
 
 **What is this?** A local-first workout planner and training log with a Chinese interface.  
@@ -111,7 +115,7 @@ services:
 - 保留旧压缩包、服务配置和库快照。每台设备先导出。保持原域名、协议、端口才能沿用同源存储。跨站迁移用 JSON。全量导入会替换档案列表，单档案按 ID 合并覆盖。仅导入可信备份。
 - 个人账号沿用原表及存储键。新浏览器直接登录。首次注册时可勾选合并设备访客记录。多端使用同一账号时先确认第一台已同步。退出后浏览器仍有离线副本。
 - 伙伴空间协议为 3，新建和加入改用设备随机种子。保持原有独立强 SYNC_SECRET 时，原签名令牌仍可用。若曾使用匿名密钥作后备，必须新设随机密钥。重新加入会生成新设备标识，可能产生并列档案，无法自动恢复原创建者权限。先在隔离副本确认历史归属与管理员处置方案，保留旧行，禁止直接覆盖上线。
-- 更新后确认缓存 fitstudio-v26。回滚时切回备份代码和对应配置，重新发布带新缓存标识的静态资源。先核对变更期间新增记录，再决定如何合并，避免用旧库覆盖当前数据。
+- 更新后确认缓存 fitstudio-v27。回滚时切回备份代码和对应配置，重新发布带新缓存标识的静态资源。先核对变更期间新增记录，再决定如何合并，避免用旧库覆盖当前数据。
 
 ## 常见问题
 
