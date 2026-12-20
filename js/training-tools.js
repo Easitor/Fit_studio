@@ -169,6 +169,147 @@ const TrainingTools = (() => {
     return history;
   }
 
+  // 按本地日历日期的序号划分等长窗口，不受夏令时和浏览器时区影响。
+  function exerciseTrend(days, end, span, fallback) {
+    const until = Date.parse(end);
+    const period = () => ({ days: 0, sets: 0, peak: 0, painDays: 0, amounts: new Map(), volume: new Map() });
+    const current = period(), previous = period();
+    for (const day of days) {
+      const age = (until - Date.parse(day.date)) / 86400000;
+      if (!Number.isInteger(age) || age < 0 || age >= span * 2) continue;
+      const target = age < span ? current : previous;
+      if (day.pain) target.painDays++;
+      if (!day.sets.length) continue;
+      target.days++;
+      for (const set of day.sets) {
+        const unit = set.unit || fallback;
+        const r = Number(set.r), w = Number(set.w || 0);
+        target.sets++;
+        target.peak = Math.max(target.peak, w);
+        if (!['次', '次/侧', '秒', '米'].includes(unit)) continue;
+        target.amounts.set(unit, (target.amounts.get(unit) || 0) + r);
+        if (w > 0 && unit.startsWith('次')) target.volume.set(unit, (target.volume.get(unit) || 0) + w * r);
+      }
+    }
+    const date = offset => new Date(until - offset * 86400000).toISOString().slice(0, 10);
+    return { current, previous, start: date(span - 1), previousStart: date(2 * span - 1), previousEnd: date(span) };
+  }
+
+  // 截至所选日逐日扫描。按单位隔离，平纪录保留首次日期。
+  function personalRecords(days, end, fallback) {
+    const best = new Map(), events = [];
+    function track(key, label, value, date, unit) {
+      const previous = best.get(key);
+      if (!Number.isFinite(value) || value <= 0 || (previous && value <= previous.value)) return;
+      const entry = { label, value, unit, date, before: previous?.value };
+      best.set(key, entry);
+      if (previous) events.push(entry);
+    }
+    for (const day of days.slice().reverse()) {
+      if (day.date > end) continue;
+      const groups = new Map();
+      for (const set of day.sets) {
+        const unit = set.unit || fallback;
+        if (!['次', '次/侧', '米', '秒'].includes(unit)) continue;
+        const w = Number(set.w || 0), r = Number(set.r);
+        if (!groups.has(unit)) groups.set(unit, { peak: 0, volume: 0, loads: new Map() });
+        const group = groups.get(unit);
+        group.peak = Math.max(group.peak, w);
+        group.loads.set(w, Math.max(group.loads.get(w) || 0, r));
+        if (unit.startsWith('次')) group.volume += w * r;
+      }
+      for (const [unit, group] of groups) {
+        track(unit + ':peak', '单组最大重量（' + unit + '）', group.peak, day.date, 'kg');
+        track(unit + ':volume', '单日容量', Number(group.volume.toFixed(6)), day.date, 'kg·' + unit);
+        for (const [w, amount] of group.loads) {
+          track(unit + ':' + w, (w ? w + ' kg' : '无外部负重') + ' 单组', amount, day.date, unit);
+        }
+      }
+    }
+    return { records: [...best.values()].sort((a,b) => b.date.localeCompare(a.date)), events: events.reverse() };
+  }
+
+  // 主项手工记录按动作和次数分别比较，不并入训练日容量。新记录排在数组前面。
+  function liftRecords(lifts) {
+    const best = new Map();
+    for (let i = lifts.length - 1; i >= 0; i--) {
+      const row = lifts[i];
+      const key = row.id + ':' + row.r;
+      const old = best.get(key);
+      if (!old || row.w > old.w || (row.w === old.w && row.d < old.d)) best.set(key, row);
+    }
+    return new Set(best.values());
+  }
+
+  // 容量只计外部负重 × 次数。计时、距离和徒手仍计入正式组。
+  function setVolume(set, fallback) {
+    const unit = set.unit || fallback;
+    const value = Number(set.w) * Number(set.r);
+    return (unit === '次' || unit === '次/侧') && validSet(set) && Number.isFinite(value) ? value : 0;
+  }
+
+  function dashboard(history, catalog, unitFor, end, span) {
+    const until = Date.parse(end);
+    const stamp = age => new Date(until - age * 86400000).toISOString().slice(0, 10);
+    const series = Array.from({ length: span }, (_, i) => ({ date: stamp(span - i - 1), sets: 0, volume: 0 }));
+    const muscles = new Map(), events = [], flags = new Map();
+    const week = () => ({ days: new Set(), ratedDays: new Set(), sets: 0, rated: 0, effort: 0, high: 0, pain: new Set() });
+    const recent = week(), prior = week();
+    let sets = 0, volume = 0, previousSets = 0;
+    for (const [id, days] of history) {
+      const fallback = unitFor(id);
+      const tags = Object.hasOwn(catalog, id) ? catalog[id].muscles : null;
+      const groups = tags?.length ? [...new Set(tags)] : ['unknown'];
+      if (days.some(d => d.date >= series[0].date && d.date <= end)) {
+        const records = personalRecords(days, end, fallback);
+        for (const event of records.events) if (event.date >= series[0].date) events.push({ ...event, id });
+      }
+      for (const day of days) {
+        const age = (until - Date.parse(day.date)) / 86400000;
+        if (!Number.isInteger(age) || age < 0 || age >= 2 * span) continue;
+        if (age < 14) {
+          const bucket = age < 7 ? recent : prior;
+          const flag = flags.get(day.date) || { date: day.date, pain: false, high: 0 };
+          if (day.pain) flag.pain = true;
+          if (day.pain) bucket.pain.add(day.date);
+          if (day.sets.length) bucket.days.add(day.date);
+          bucket.sets += day.sets.length;
+          for (const set of day.sets) if (Number.isFinite(set.rpe) && set.rpe > 0 && set.rpe <= 10) {
+            bucket.ratedDays.add(day.date);
+            bucket.rated++;
+            bucket.effort += set.rpe;
+            if (set.rpe >= 9) { bucket.high++; flag.high++; }
+          }
+          if (age < 7 && (flag.pain || flag.high)) flags.set(day.date, flag);
+        }
+        if (age >= span) { previousSets += day.sets.length; continue; }
+        const entry = series[span - age - 1];
+        for (const set of day.sets) {
+          const load = setVolume(set, fallback);
+          sets++; volume += load;
+          entry.sets++; entry.volume += load;
+          for (const group of groups) {
+            if (!muscles.has(group)) muscles.set(group, { group, sets: 0, volume: 0, days: new Set() });
+            const muscle = muscles.get(group);
+            muscle.sets++;
+            muscle.days.add(day.date);
+            muscle.volume += load / groups.length;
+          }
+        }
+      }
+    }
+    const enough = w => w.ratedDays.size >= 2 && w.rated >= 4 && w.rated * 2 >= w.sets;
+    const average = w => w.rated ? w.effort / w.rated : null;
+    const rise = enough(prior) && average(recent) - average(prior) >= 1 && recent.sets >= prior.sets;
+    const signal = recent.pain.size ? 'pain' : !enough(recent) ? 'sparse' :
+      recent.high * 2 >= recent.rated ? 'high' : rise ? 'rising' : 'steady';
+    return { series, sets, volume, previousSets, days: series.filter(d => d.sets).length,
+      muscles: [...muscles.values()].sort((a,b) => b.sets - a.sets || b.volume - a.volume),
+      events: events.sort((a,b) => b.date.localeCompare(a.date)),
+      fatigue: { signal, flags: [...flags.values()].sort((a,b) => Number(b.pain) - Number(a.pain) || b.date.localeCompare(a.date)),
+        recent, prior, mean: average(recent), previousMean: average(prior) } };
+  }
+
   function summarizeTrainingDays(dates, store, setsOf) {
     const days = new Map(dates.map(date => {
       const checks = Array.isArray(store.exDone[date]) ? store.exDone[date].filter(id => typeof id === 'string') : [];
@@ -207,5 +348,5 @@ const TrainingTools = (() => {
     return days;
   }
 
-  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory };
+  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory, exerciseTrend, personalRecords, liftRecords, setVolume, dashboard };
 })();

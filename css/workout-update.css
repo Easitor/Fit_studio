@@ -49,17 +49,17 @@
 .heatmap-header { justify-content:space-between; flex-wrap:wrap; margin-bottom:6px }
 .heatmap-header h3 { margin:0 }
 .heatmap-month-nav strong { min-width:7.2em; text-align:center; font-variant-numeric:tabular-nums }
-.heatmap-month-nav button { width:40px; min-height:40px; padding:0; font-size:21px; line-height:1 }
+.heatmap-month-nav button { width:44px; min-height:44px; padding:0; font-size:21px; line-height:1 }
 .heatmap-month-nav button:disabled { opacity:.4; cursor:default }
 .heatmap-summary { color:var(--dim); font-size:13px; margin-bottom:14px }
 .heatmap-layout { display:grid; grid-template-columns:minmax(0, 340px) minmax(0, 1fr); gap:22px; align-items:start }
 .heatmap-grid {
-  display:grid; grid-template-columns:1.65rem repeat(var(--heatmap-weeks, 5), minmax(0, 42px));
+  display:grid; grid-template-columns:repeat(7, minmax(0, 1fr));
   gap:4px; width:100%; align-items:center;
 }
 .heatmap-axis { color:var(--dim); font-size:11px; text-align:center }
 .heatmap-cell {
-  display:grid; place-items:center; aspect-ratio:1; width:100%; padding:0; color:var(--txt);
+  display:grid; place-items:center; position:relative; min-height:44px; width:100%; padding:0; color:var(--txt);
   border:1px solid rgb(255 255 255 / 9%); border-radius:7px; font-size:13px; font-variant-numeric:tabular-nums;
 }
 .heatmap-cell, .heatmap-swatch { background:var(--heatmap-level, #233140) }
@@ -83,7 +83,7 @@
   .heatmap-layout { grid-template-columns:minmax(0,1fr); gap:14px }
 }
 @media (max-width:640px) {
-  .heatmap-grid { grid-template-columns:1.65rem repeat(var(--heatmap-weeks, 5), minmax(0, 1fr)); max-width:320px }
+  .heatmap-grid { gap:2px }
   .equipment-guides { grid-template-columns:minmax(0,1fr) }
   #libModal { padding:0; align-items:stretch }
   #libModal .demo-box { width:100%; max-height:100%; border-radius:0; padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); overscroll-behavior:contain }
@@ -128,6 +128,12 @@
 }
 
 .account-card details { margin-block: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+#syncConflict { padding:14px; border:1px solid var(--yellow); border-radius:12px; margin-top:12px }
+#conflictRows { max-height:45vh; overflow:auto; list-style:decimal inside; overflow-wrap:anywhere; margin:10px 0; font-size:14px }
+#conflictRows li { border-top:1px solid var(--line); padding:10px 0 }
+#conflictRows p { margin:5px 0; white-space:pre-wrap }
+#syncConflict .session-foot, #syncRecovery .session-foot { justify-content:flex-start; flex-wrap:wrap }
+#syncConflict button, #syncRecovery button { min-height:44px }
 .account-card summary { cursor: pointer; color: var(--green); }
 .account-card details form { margin-top: 14px; }
 .account-card details :is(input, select) { min-width: 0; width: 100%; }
@@ -154,6 +160,27 @@
 .history-filters label { display:grid; gap:5px; flex:1 1 130px; min-width:0; font-size:13px; color:var(--dim) }
 .history-filters select { width:100%; min-width:0; height:42px; margin:0; background:#101a22; color:var(--txt);
   border:1px solid var(--line2); border-radius:10px; padding:0 7px; font-size:14px }
+.trend-card { background:#101a21; border:1px solid var(--line); padding:12px; margin-bottom:12px; border-radius:12px }
+.trend-head { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.trend-head select { min-height:44px; width:auto; background:#17232b; color:var(--txt); padding:6px 10px; border:1px solid var(--line); border-radius:9px }
+#trendReport { font-size:13px; overflow-wrap:anywhere; line-height:1.55; font-variant-numeric:tabular-nums }
+#trendReport table { width:100%; table-layout:fixed; border-collapse:collapse; margin:8px 0 }
+#trendReport th, #trendReport td { border-bottom:1px solid var(--line); padding:6px 0; text-align:right; white-space:normal }
+#trendReport th:first-child { width:44%; text-align:left; font-weight:400 }
+#trendReport tr > :nth-child(2) { color:var(--green2); font-weight:700 }
+#trendNote, #trendRange, #trendReport th { color:var(--dim) }
+#trendNote { display:block; font-size:12px; margin-top:5px }
+.lift-pr { color:var(--green2); font-size:12px }
+.progress-readout, .pr-panel { border-top:1px solid var(--line); padding-top:10px; margin-top:12px }
+#progressTarget, #prList small { color:var(--dim); font-size:12px }
+#progressSignal { margin-top:5px }
+#prSummary { cursor:pointer; color:var(--green2); font-size:14px; padding:12px 0; min-height:44px }
+#prList, #prEvents { list-style:none; padding:0; margin:0 }
+#prList li { display:grid; grid-template-columns:1fr auto; gap:3px 6px; padding:8px 0; border-top:1px solid var(--line) }
+#prList small { grid-column:1 / -1 }
+#prList strong { color:var(--green2) }
+#prEventsTitle { margin-top:12px }
+#prEvents li { padding-top:6px }
 #historySummary, .history-days { font-size:13px; color:var(--dim) }
 #historyBars { display:flex; gap:4px; margin:8px 0 14px; font-variant-numeric:tabular-nums }
 #historyBars button { flex:1; max-width:110px; min-width:0; display:flex; flex-direction:column; justify-content:end;
@@ -176,4 +203,49 @@
 @media(max-width:380px) {
   .history-days article { padding:8px }
   #historyBars button { font-size:11px }
+}
+
+#heatmapToday { font-size:13px; width:auto; padding:0 8px }
+.heatmap-month-nav { flex-wrap:wrap; gap:6px }
+.heatmap-cell.planned::after, .calendar-key { content:''; width:5px; height:5px; background:currentColor; border-radius:50% }
+.heatmap-cell.planned::after { position:absolute; bottom:5px }
+#calendarPlan { margin-top:8px; color:var(--green2); overflow-wrap:anywhere }
+#openCalendarDay { min-height:44px; margin-top:12px }
+.performance { font-variant-numeric:tabular-nums }
+.perf-head { display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between }
+.perf-head h3, .perf-head h4 { margin:0 }
+.perf-head select { min-height:44px; padding:6px 9px; background:#13222b; color:var(--txt); border:1px solid var(--line); border-radius:10px; font-size:16px }
+.perf-numbers { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:14px 0 }
+.perf-numbers div, .effort-card, .muscle-card { background:#101a21; border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0 }
+.perf-numbers div { font-size:13px; color:var(--dim); overflow-wrap:anywhere }
+.perf-numbers strong { display:block; font-size:clamp(20px,3vw,28px); line-height:1.3; margin-bottom:3px; color:var(--green2) }
+#perfChart { height:96px; display:flex; align-items:end; gap:clamp(2px,.6vw,7px); padding:6px 0; background:repeating-linear-gradient(to top,transparent 0 31px,#ffffff0c 31px 32px) }
+#perfChart i { flex:1; background:#425461; border-radius:4px 4px 1px 1px }
+#perfChart .active { background:#2caa94 }
+#perfChart .peak { background:var(--green2) }
+.perf-axis { font-size:12px; color:var(--dim) }
+.perf-layout { display:grid; grid-template-columns:1fr 1.2fr; gap:12px; margin:16px 0 6px; font-size:14px; line-height:1.6 }
+#fatigueSignal { display:block; margin:14px 0 6px; color:var(--green2); font-size:20px }
+#fatigueSignal:is([data-state=high],[data-state=pain],[data-state=rising]) { color:var(--yellow) }
+#fatigueFacts { color:var(--dim); margin-bottom:8px }
+.performance summary, #recordLinks button, #jumpCalendar { min-height:44px; padding:12px 0; cursor:pointer; color:var(--green2); font-size:14px }
+#effortDays { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+#effortDays button, #jumpCalendar, #recordLinks button { padding:9px 12px; min-height:44px; margin:0 }
+#recordLinks button + button { margin-top:6px }
+#recordLinks button { display:block; text-align:left; width:100%; overflow-wrap:anywhere; white-space:normal }
+#muscleBars { display:grid; gap:10px; margin:12px 0; font-size:13px }
+#muscleBars div { display:grid; grid-template-columns:5.4em minmax(16px,1fr) auto; gap:6px; align-items:center }
+#muscleBars progress { width:100%; height:12px; accent-color:var(--green2) }
+#muscleBars progress { appearance:none; border:none; background:#273946; border-radius:6px; overflow:hidden }
+#muscleBars progress::-webkit-progress-bar { background:#273946 }
+#muscleBars progress::-webkit-progress-value { background:var(--grad); border-radius:6px }
+#muscleBars progress::-moz-progress-bar { background:var(--grad); border-radius:6px }
+#muscleBars b { overflow-wrap:anywhere; font-size:12px }
+@media (max-width:760px) {
+  .perf-layout { grid-template-columns:minmax(0,1fr) }
+  .perf-numbers { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .perf-numbers div, .effort-card, .muscle-card { padding:10px }
+  .heatmap-month-nav { width:100%; justify-content:space-between; gap:3px }
+  .heatmap-month-nav strong { min-width:0; font-size:13px }
+  .heatmap-cell { min-width:0 }
 }
