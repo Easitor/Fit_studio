@@ -8,13 +8,21 @@ const Account = (() => {
   let user = staticSite ? null : read(marker);
   const prefix = user ? 'fit-account:' + user.id + ':' : '';
   const baseKey = prefix + 'sync-base';
+  const recoveryKey = prefix + 'sync-recovery';
+  let pending = null;
   let status = '', busy = null, timer = null, notify = () => {};
   let features = { staticSite };
   const scoped = /^fitstudio_(v1|profiles|data_.+|preimport_v1|lastexport_v1)(:bak)?$/;
   const dataset = /^fitstudio_(v1|profiles|data_[A-Za-z0-9_-]{1,80})$/;
   const physical = key => user && scoped.test(key) ? prefix + key : key;
   const get = (object, key) => Object.hasOwn(object || {}, key) ? object[key] : undefined;
-  const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // REST 存储可能重排对象键，数组顺序仍然有意义。
+  function equal(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+  }
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const statusText = value => { status = value; notify('status'); };
 
@@ -61,25 +69,40 @@ const Account = (() => {
     Backup.commit(disk, entries);
   }
 
-  function combine(previous, local, remote, path = []) {
+  function combine(previous, local, remote, path = [], conflicts, preferCloud = false) {
+    function conflict() {
+      conflicts?.push({ path, local, remote });
+      return preferCloud ? remote : local;
+    }
+    const child = (a, b, c, key) => combine(a, b, c, [...path, key], conflicts, preferCloud);
     if (equal(local, previous)) return remote;
     if (equal(remote, previous) || equal(local, remote)) return local;
     if (local === undefined || remote === undefined) {
-      if (previous !== undefined) return local;
+      if (previous !== undefined) return conflict();
       return local ?? remote;
     }
+    // 两端都重做了计划时，整份选择，避免拼出不存在的课程和日期组合。
+    if (path.length === 2 && path[1] === 'planData') return conflict();
     if (object(local) && object(remote)) {
       const result = Object.create(null);
+      const regroup = path.length === 3 && path[1] === 'logs' && Array.isArray(local.sets) && Array.isArray(remote.sets);
       for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
-        const value = combine(get(previous, key), get(local, key), get(remote, key), [...path, key]);
+        if (regroup && ['w', 'r', 'rpe'].includes(key)) continue;
+        const value = child(get(previous, key), get(local, key), get(remote, key), key);
         if (value !== undefined) result[key] = value;
+      }
+      if (regroup) {
+        // 顶组是逐组记录的派生值，避免两端各追加一组时出现虚假冲突。
+        const top = result.sets.reduce((a, b) => ((b.w || 0) > (a.w || 0) ||
+          ((b.w || 0) === (a.w || 0) && b.r > a.r)) ? b : a, { w: 0, r: 0 });
+        Object.assign(result, { w: top.w || 0, r: top.r || 0, rpe: top.rpe || 0 });
       }
       return result;
     }
     if (Array.isArray(local) && Array.isArray(remote) && path[1] !== 'planData') {
       const type = path.at(-1);
       const itemKey = (item, occurrences) => {
-        const key = type === 'list' ? item?.id : item?.uid || item?.key ||
+        const key = type === 'list' ? item?.id : type === 'bw' ? item?.d : item?.uid || item?.key ||
           (type === 'logs' && item?.quick ? [item.d, item.id, 'quick'].join(':') : JSON.stringify(item));
         const count = occurrences.get(key) || 0;
         occurrences.set(key, count + 1);
@@ -90,10 +113,26 @@ const Account = (() => {
         return new Map(items.map(item => [itemKey(item, occurrences), item]));
       };
       const a = index(Array.isArray(previous) ? previous : []), b = index(local), c = index(remote);
-      return [...new Set([...c.keys(), ...b.keys()])].map(key => combine(a.get(key), b.get(key), c.get(key), [...path, key]))
+      return [...new Set([...c.keys(), ...b.keys()])].map(key => child(a.get(key), b.get(key), c.get(key), key))
         .filter(item => item !== undefined);
     }
-    return local;
+    return conflict();
+  }
+
+  function mergeAccount(previous, local, remote, conflicts, preferCloud) {
+    const merged = combine(previous, local, remote, [], conflicts, preferCloud);
+    const list = merged.fitstudio_profiles?.list;
+    if (!list) return merged;
+    // 删除档案与继续记组相遇时，保留记录的一侧也需要恢复档案入口。
+    const restored = [];
+    for (const p of previous.fitstudio_profiles?.list || []) {
+      const key = p.id === 'me' ? 'fitstudio_v1' : 'fitstudio_data_' + p.id;
+      if (!merged[key] || list.some(item => item.id === p.id)) continue;
+      const profile = [local, remote].flatMap(doc => doc.fitstudio_profiles?.list || []).find(item => item.id === p.id);
+      if (profile) restored.push(profile);
+    }
+    if (!restored.length) return merged;
+    return { ...merged, fitstudio_profiles: { list: list.concat(restored) } };
   }
 
   async function api(path, method = 'GET', value) {
@@ -128,26 +167,75 @@ const Account = (() => {
     }
   };
 
-  async function runSync() {
+  function ensureUser() {
+    if (read(marker)?.id !== user.id) throw Object.assign(new Error('登录账号已切换。'), { status: 401 });
+  }
+
+  // 选择只对预览过的本机快照和云端版本生效。请求期间仍可继续记组。
+  async function runSync(action) {
     statusText('正在同步…');
     for (let attempt = 0; attempt < 5; attempt++) {
       const latest = await api('account/data');
+      ensureUser();
       if (latest.id !== user.id) throw Object.assign(new Error('登录账号已切换，请重新登录。'), { status: 401 });
       const base = read(baseKey);
       if (base?.revision > latest.revision) continue;
       const sent = snapshot(prefix);
-      const merged = checked(combine(base?.document || {}, sent, checked(latest.document)));
-      let confirmed = latest;
-      if (!equal(merged, latest.document)) {
-        try { confirmed = await api('account/data', 'PUT', { accountId: user.id, revision: latest.revision, document: merged }); }
-        catch (error) { if (error.status === 409) continue; throw error; }
+      const previous = base?.document || {};
+      const remote = checked(latest.document);
+      const conflicts = [];
+      const preferCloud = action === 'cloud';
+      let merged = mergeAccount(previous, sent, remote, conflicts, preferCloud);
+      let priorRecovery, checkpoint;
+      if (action === 'undo') {
+        const saved = read(recoveryKey);
+        if (!saved || saved.revision !== latest.revision || base?.revision !== latest.revision ||
+            !equal(sent, saved.expected) || !equal(remote, saved.expected)) {
+          throw new Error('记录已有变化，不能直接撤销。可导出备用版本核对。');
+        }
+        merged = checked(saved.alternate);
+      } else if (conflicts.length) {
+        if (!action || !pending || pending.revision !== latest.revision ||
+            pending.base !== base?.revision || !equal(pending.sent, sent)) {
+          pending = { conflicts, sent, revision: latest.revision, base: base?.revision };
+          statusText('同步暂停 · ' + conflicts.length + ' 处冲突，请核对两个版本。');
+          return;
+        }
+        checked(merged);
+        const alternate = checked(mergeAccount(previous, sent, remote, null, !preferCloud));
+        // 在发送前保留另一种合并结果。存储不足时不得提交选择。
+        priorRecovery = disk.getItem(recoveryKey);
+        checkpoint = JSON.stringify({
+          expected: merged, alternate, revision: latest.revision + (equal(merged, remote) ? 0 : 1)
+        });
+        disk.setItem(recoveryKey, checkpoint);
+      } else if (action) {
+        pending = null;
+        throw new Error('冲突已变化，请重新同步。');
       }
+      checked(merged);
+      let confirmed = latest;
+      if (!equal(merged, remote)) {
+        try { confirmed = await api('account/data', 'PUT', { accountId: user.id, revision: latest.revision, document: merged }); }
+        catch (error) {
+          if (error.status !== 409) throw error;
+          if (checkpoint && disk.getItem(recoveryKey) === checkpoint) {
+            if (priorRecovery === null) disk.removeItem(recoveryKey);
+            else disk.setItem(recoveryKey, priorRecovery);
+          }
+          if (action === 'undo') throw new Error('云端已有新改动，请重新同步并核对备用版本。');
+          action = null;
+          continue;
+        }
+      }
+      ensureUser();
       const current = snapshot(prefix);
-      const next = combine(sent, current, confirmed.document);
-      if (read(marker)?.id !== user.id) throw Object.assign(new Error('登录账号已切换。'), { status: 401 });
+      const next = mergeAccount(sent, current, confirmed.document);
       const saved = read(baseKey);
-      if (saved?.revision > confirmed.revision) continue;
+      if (saved?.revision > confirmed.revision) { action = null; continue; }
       install(prefix, next, confirmed);
+      pending = null;
+      if (action === 'undo') disk.removeItem(recoveryKey);
       if (!equal(current, next)) notify('data');
       if (!equal(next, confirmed.document)) schedule();
       statusText('已同步 · ' + new Date().toLocaleTimeString('zh-CN'));
@@ -155,14 +243,30 @@ const Account = (() => {
     }
     throw new Error('两端同时更新，请稍后再同步。');
   }
-  function sync() {
+  function sync(action) {
     if (!user) return Promise.resolve();
-    if (!busy) busy = runSync().catch(error => {
+    if (action && !['local', 'cloud', 'undo'].includes(action)) return Promise.reject(new Error('未知同步操作'));
+    if (busy && action) return Promise.reject(new Error('正在同步，请稍后再试。'));
+    if (!busy) busy = runSync(action).catch(error => {
       statusText(error.status === 401 ? '登录已过期，本机修改已保留。请重新登录。' : '同步暂缓 · ' + error.message);
       throw error;
     }).finally(() => { busy = null; });
     return busy;
   }
+
+  function recoveryBackup() {
+    ensureUser();
+    const alternate = checked(read(recoveryKey)?.alternate);
+    const list = alternate.fitstudio_profiles?.list;
+    if (!list?.length) throw new Error('备用版本缺少档案列表。');
+    return Backup.collect({ list }, id => alternate[id === 'me' ? 'fitstudio_v1' : 'fitstudio_data_' + id], () => null);
+  }
+  function clearRecovery() {
+    ensureUser();
+    disk.removeItem(recoveryKey);
+    notify('status');
+  }
+
   async function signIn(action, email, password, importDevice) {
     if (busy) await busy.catch(() => {});
     const incoming = await api('account/' + action, 'POST', { email, password });
@@ -171,9 +275,10 @@ const Account = (() => {
     checked(document);
     const cached = snapshot(root);
     const original = read(root + 'sync-base');
-    const existing = original ? combine(original.document, cached, document) : document;
+    // 重新登录时保留旧基线，交给下一次同步检查两端离线编辑。
+    const existing = original ? cached : document;
     const imported = importDevice ? combine({}, existing, snapshot('')) : existing;
-    install(root, imported, { document, revision }, { id: incoming.id, email: incoming.email });
+    install(root, imported, original || { document, revision }, { id: incoming.id, email: incoming.email });
     location.reload();
   }
   async function logout() {
@@ -269,6 +374,9 @@ const Account = (() => {
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
-  return { storage, init, signIn, logout, sync, api, get user() { return user; },
+  return { storage, init, signIn, logout, sync, api, recoveryBackup, clearRecovery,
+    get conflicts() { return pending?.conflicts; },
+    get hasRecovery() { return !!user && disk.getItem(recoveryKey) !== null; },
+    get user() { return user; },
     get features() { return features; }, get status() { return status; } };
 })();

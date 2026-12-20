@@ -778,6 +778,24 @@
         <div class="session-foot" id="accountActions" hidden><button class="btn primary" id="accountSync" type="button">立即同步</button>
           <button class="btn ghost" id="accountRelogin" type="button">重新登录</button>
           <button class="btn ghost" id="accountLogout" type="button">退出个人账号</button></div>
+        <section id="syncConflict" hidden aria-labelledby="conflictTitle">
+          <h4 id="conflictTitle">有改动需要你选择</h4>
+          <p class="note">仅对下列冲突统一选择版本，其余修改会合并。选择前会在此浏览器保留另一种合并结果，替换上次备用版本。</p>
+          <ol id="conflictRows"></ol>
+          <div class="session-foot">
+            <button class="btn ghost" id="preferLocal" type="button">冲突用本机</button>
+            <button class="btn ghost" id="preferCloud" type="button">冲突用云端</button>
+          </div>
+        </section>
+        <details id="syncRecovery" hidden>
+          <summary>上次冲突的备用版本</summary>
+          <p class="note">仅保存在本机，退出后仍保留。若两端都没有新改动，可切换为另一种合并结果并同步。已有改动请先导出核对。</p>
+          <div class="session-foot">
+            <button class="btn ghost" id="undoConflict" type="button">改用备用版本</button>
+            <button class="btn ghost" id="exportConflict" type="button">导出备用 JSON</button>
+            <button class="btn ghost" id="clearConflict" type="button">清除备用版本</button>
+          </div>
+        </details>
         <details id="accountSecurity" hidden>
           <summary>账号安全与注销</summary>
           <form id="accountManage">

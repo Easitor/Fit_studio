@@ -227,6 +227,34 @@ async function main() {
     await tabPeer.close();
     console.log('PASS account-scoped weight update in a second tab');
 
+    await second.context().setOffline(true);
+    await second.click('.nav-item[data-page="track"]');
+    await second.fill('#bwInput', '78.5');
+    await second.click('#bwAdd');
+    await second.click('.nav-item[data-page="sync"]');
+    await nav('track');
+    await page.fill('#bwInput', '77.5');
+    await page.click('#bwAdd');
+    await nav('sync');
+    const pushed = page.waitForResponse(r => r.url().endsWith('/api/account/data') &&
+      r.request().method() === 'PUT' && r.request().postDataJSON().document.fitstudio_v1.bw.at(-1).v === 77.5);
+    await page.click('#accountSync');
+    await pushed;
+    await second.context().setOffline(false);
+    await second.waitForSelector('#syncConflict');
+    assert.match(await second.textContent('#conflictRows'), /本机 · 78.5.*云端 · 77.5/);
+    await second.click('#preferCloud');
+    await second.waitForSelector('#syncConflict', { state: 'hidden' });
+    assert.equal(await second.textContent('#sideWeight'), '77.5');
+    await second.click('#syncRecovery summary');
+    const [alternate] = await Promise.all([second.waitForEvent('download'), second.click('#exportConflict')]);
+    assert.equal(JSON.parse(fs.readFileSync(await alternate.path(), 'utf8')).data.me.bw.at(-1).v, 78.5);
+    second.once('dialog', dialog => dialog.accept());
+    await second.click('#undoConflict');
+    await second.waitForSelector('#syncRecovery', { state: 'hidden' });
+    assert.equal(await second.textContent('#sideWeight'), '78.5');
+    console.log('PASS browser offline conflict, cloud selection, recovery download and undo');
+
     await page.click('#accountSecurity summary');
     assert.ok(await manage.locator('[name=confirmPassword]').isDisabled());
     await manage.locator('[name=password]').fill(password);

@@ -58,6 +58,132 @@ module.exports = async () => {
   assert.deepEqual(data, installed);
   console.log('PASS invalid account snapshot preserves local document and revision');
 
+  const date = '2026-04-01';
+  const doc = v => ({
+    fitstudio_profiles: { list: [{ id: 'me', name: 'A' }] },
+    fitstudio_v1: { bw: [{ d: date, v }], logs: [] }
+  });
+  let remote = { id: 'a', revision: 4, document: doc(72) };
+  remote.document.fitstudio_v1.sessionNotes = { [date]: { plank: 'cloud' } };
+  const local = doc(71);
+  local.fitstudio_v1.logs.push({ d: date, id: 'plank', r: 20, uid: 'x' });
+  const shared = new Map([
+    ['fitstudio_account_v1', '{"id":"a"}'], [baseKey, JSON.stringify({ revision: 3, document: doc(70) })],
+    [root + 'fitstudio_v1', JSON.stringify(local.fitstudio_v1)],
+    [root + 'fitstudio_profiles', JSON.stringify(local.fitstudio_profiles)]
+  ]);
+  let writes = 0, race = false;
+  const connect = () => client(['backup','account'], shared, async (path, options) => {
+    if (options.method === 'PUT') {
+      const { accountId, document, revision } = JSON.parse(options.body);
+      assert.equal(accountId, 'a');
+      assert.equal(revision, remote.revision);
+      if (race) {
+        race = false;
+        remote.revision++;
+        remote.document.fitstudio_v1.bw[0].v++;
+        return Response.json({}, { status: 409 });
+      }
+      writes++;
+      remote = { id: 'a', revision: revision + 1, document };
+    }
+    return Response.json(remote);
+  });
+  const device = connect();
+  const account = device.app;
+  await account.sync();
+  assert.equal(writes, 0);
+  assert.equal(account.conflicts.length, 1);
+  assert.equal(account.conflicts[0].local, 71);
+  assert.equal(account.conflicts[0].remote, 72);
+  const put = device.disk.setItem;
+  device.disk.setItem = (key, value) => {
+    if (key.endsWith('sync-recovery')) throw new Error('quota');
+    put(key, value);
+  };
+  await assert.rejects(account.sync('local'), /quota/);
+  assert.equal(writes, 0);
+  device.disk.setItem = put;
+  race = true;
+  await account.sync('local');
+  assert.equal(account.conflicts[0].remote, 73);
+  assert.equal(account.hasRecovery, false);
+  assert.equal(writes, 0);
+  await account.sync('local');
+  assert.equal(writes, 1);
+  assert.equal(remote.document.fitstudio_v1.bw[0].v, 71);
+  assert.equal(remote.document.fitstudio_v1.sessionNotes[date].plank, 'cloud');
+  assert.equal(account.recoveryBackup().data.me.bw[0].v, 73);
+  const reloaded = connect().app;
+  await reloaded.sync('undo');
+  assert.equal(remote.document.fitstudio_v1.bw[0].v, 73);
+  assert.equal(remote.document.fitstudio_v1.logs[0].r, 20);
+  assert.equal(reloaded.hasRecovery, false);
+  console.log('PASS two-device conflict preview, quota protection, stale revision, merge and recovery after reload');
+
+  const changed = JSON.parse(shared.get(root + 'fitstudio_v1'));
+  changed.logs = [];
+  shared.set(root + 'fitstudio_v1', JSON.stringify(changed));
+  remote.document.fitstudio_v1.logs[0].r = 25;
+  remote.revision++;
+  await reloaded.sync();
+  assert.equal(reloaded.conflicts[0].local, undefined);
+  changed.bw[0].v = 75;
+  shared.set(root + 'fitstudio_v1', JSON.stringify(changed));
+  await reloaded.sync('cloud');
+  assert.ok(reloaded.conflicts);
+  await reloaded.sync('cloud');
+  assert.equal(remote.document.fitstudio_v1.logs[0].r, 25);
+  assert.equal(remote.document.fitstudio_v1.bw[0].v, 75);
+  remote.revision++;
+  await assert.rejects(reloaded.sync('undo'), /已有变化/);
+  assert.equal(reloaded.recoveryBackup().data.me.logs.length, 0);
+  reloaded.clearRecovery();
+  assert.equal(reloaded.hasRecovery, false);
+  console.log('PASS deletion vs edit, local preview invalidation and refusal to undo over a newer revision');
+
+  const session = (weight, uid) => ({ d: date, id: 'bb-row', quick: true, w: weight, r: 8, rpe: 7,
+    sets: [{ uid, w: weight, r: 8, rpe: 7 }] });
+  const withSets = JSON.parse(shared.get(root + 'fitstudio_v1'));
+  withSets.logs.push(session(20, 'one'));
+  shared.set(root + 'fitstudio_v1', JSON.stringify(withSets));
+  remote.document.fitstudio_v1.logs.push(session(22, 'two'));
+  remote.revision++;
+  await reloaded.sync();
+  assert.equal(reloaded.conflicts, undefined);
+  const logged = remote.document.fitstudio_v1.logs.find(r => r.quick);
+  assert.deepEqual(logged.sets.map(s => s.w).sort(), [20, 22]);
+  assert.equal(logged.w, 22);
+  console.log('PASS simultaneous set appends merge and recompute the top set');
+
+  const localDoc = JSON.parse(shared.get(root + 'fitstudio_v1'));
+  localDoc.logs.find(r => r.quick).sets[1].r = 7;
+  shared.set(root + 'fitstudio_v1', JSON.stringify(localDoc));
+  logged.sets[1].r = 9;
+  remote.revision++;
+  await reloaded.sync();
+  assert.equal(reloaded.conflicts[0].local, 7);
+  assert.equal(reloaded.conflicts[0].remote, 9);
+  await reloaded.sync('cloud');
+  assert.equal(reloaded.recoveryBackup().data.me.logs.find(r => r.quick).sets[1].r, 7);
+
+  remote.document.fitstudio_profiles.list.push({ id: 'extra', name: 'B' });
+  remote.document.fitstudio_data_extra = { logs: [] };
+  remote.revision++;
+  await reloaded.sync();
+  shared.delete(root + 'fitstudio_data_extra');
+  shared.set(root + 'fitstudio_profiles', JSON.stringify(local.fitstudio_profiles));
+  remote.document.fitstudio_data_extra.logs.push(session(10, 'three'));
+  remote.revision++;
+  await reloaded.sync();
+  assert.equal(reloaded.conflicts[0].path[0], 'fitstudio_data_extra');
+  await reloaded.sync('local');
+  assert.equal(remote.document.fitstudio_data_extra, undefined);
+  assert.equal(reloaded.recoveryBackup().data.extra.logs.length, 1);
+  await reloaded.sync('undo');
+  assert.equal(remote.document.fitstudio_profiles.list[1].id, 'extra');
+  console.log('PASS same-set conflict and restoration of deleted profile with new remote training');
+
   const cloud = 'fitstudio_data_cloud:b~me';
   const cache = new Map([
     ['fitstudio_sync_v1', JSON.stringify({ code: 'A', token: 'test', deviceId: 'a' })],

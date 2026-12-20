@@ -2894,6 +2894,24 @@
     $('accountForm').hidden = signedIn && !showAccountForm;
     $('accountActions').hidden = !signedIn;
     $('accountSecurity').hidden = !signedIn;
+    $('syncRecovery').hidden = !Account.hasRecovery;
+    const conflicts = Account.conflicts;
+    $('syncConflict').hidden = !signedIn || !conflicts;
+    if (signedIn && conflicts) {
+      const label = { fitstudio_v1: '主档案', fitstudio_profiles: '档案列表', logs: '正式组', bw: '体重',
+        v: '数值', w: '重量', r: '完成量', sessionNotes: '当日备注', exerciseNotes: '动作备注', planData: '计划' };
+      const value = x => x === undefined ? '已删除' : typeof x === 'string' ? x : JSON.stringify(x);
+      $('conflictRows').replaceChildren(...conflicts.map(({ path, local, remote }) => {
+        const li = document.createElement('li');
+        li.textContent = path.map(k => Object.hasOwn(label, k) ? label[k] : k.replace(/#0$/, '')).join(' › ');
+        for (const [name, data] of [['本机', local], ['云端', remote]]) {
+          const line = document.createElement('p');
+          line.textContent = name + ' · ' + value(data);
+          li.append(line);
+        }
+        return li;
+      }));
+    } else $('conflictRows').replaceChildren();
     $('accountResetPanel').hidden = (signedIn && !showAccountForm) || !Account.features.accounts;
     if ($('accountForm').dataset.working) return;
     accountStatus.textContent = signedIn ? [Account.user.email, Account.status].filter(Boolean).join(' · ') :
@@ -2925,6 +2943,23 @@
     $('accountPassword').focus();
   };
   $('accountSync').onclick = () => Account.sync().catch(() => {});
+  for (const [id, action] of [['preferLocal','local'], ['preferCloud','cloud'], ['undoConflict','undo']]) {
+    $(id).onclick = async () => {
+      if (pendingStores.size) { quotaToast(); return; }
+      if (action === 'undo' && !confirm('改用备用合并结果并同步到其他设备？')) return;
+      $(id).disabled = true;
+      try { await Account.sync(action); }
+      catch (error) { toast(error.message); }
+      finally { $(id).disabled = false; }
+    };
+  }
+  $('exportConflict').onclick = () => {
+    try { download('fitstudio-conflict-backup.json', Account.recoveryBackup()); }
+    catch (error) { toast(error.message); }
+  };
+  $('clearConflict').onclick = () => {
+    if (confirm('清除此浏览器中的备用合并结果？当前训练数据不变。')) Account.clearRecovery();
+  };
   $('accountLogout').onclick = () => Account.logout().catch(error => {
     accountStatus.textContent = '退出前同步失败。请先重新登录同步，或导出本机备份。' + error.message;
   });
