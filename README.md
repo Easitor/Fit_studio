@@ -2,11 +2,12 @@
 
 [![CI](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml)
 
-**[打开 Fit Studio 网页版](https://easitor.github.io/Fit_studio/)** · [下载 1.0.0 正式版](https://github.com/Easitor/Fit_studio/releases/tag/v1.0.0)
+**[打开 Fit Studio 云同步版](https://easitor-fit-studio.azurewebsites.net/)** · [打开本机版](https://easitor.github.io/Fit_studio/) · [下载 1.0.0 源码](https://github.com/Easitor/Fit_studio/releases/tag/v1.0.0)
 
-网页版使用 GitHub Pages，训练记录保存在当前浏览器。换设备前请导出 JSON 并在新设备导入。首次在线加载完成后可离线训练。账号、伙伴空间和联网 AI 需另行部署下方的 Node 服务。
+Fit Studio 是一个中文健身 PWA。两个版本首次完整加载后都支持离线训练和本地计划助手。当前网站未启用联网 AI。
 
-Fit Studio 是一个中文健身 PWA，默认单机使用，首次完整加载后支持离线训练。账号、伙伴空间和联网助手为可选自托管能力。SQLite 多会话和浏览器离线流程已做本地验证，Supabase 与 OpenAI 仅使用模拟服务验证。
+- **云同步版**支持个人账号。登录同一账号即可在不同设备间同步训练记录。伙伴空间从访客模式进入，持有空间码的成员可以查看共享档案。使用前请阅读[数据和隐私说明](docs/PRIVACY.md)。
+- **本机版**使用 GitHub Pages，记录保存在当前浏览器。两个网址的本机数据相互独立。要迁移已有记录，请先从本机版导出 JSON，在云同步版以访客身份导入，首次注册时选择合并访客记录。
 
 **What is this?** A local-first workout planner and training log with a Chinese interface.  
 **Features** include personalized plans, timers, progress charts and 43 animated exercise guides.  
