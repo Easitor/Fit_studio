@@ -8,7 +8,8 @@ module.exports = async random => {
   delete process.env.FIT_ACCOUNT_FILE;
   delete process.env.OPENAI_API_KEY;
   Object.assign(process.env, {
-    SUPABASE_URL: 'https://database.invalid', FIT_SUPABASE_SECRET_KEY: random(), SYNC_SECRET: random()
+    SUPABASE_URL: 'https://database.invalid', FIT_SUPABASE_SECRET_KEY: 'sb_secret_' + random(),
+    SYNC_SECRET: random(), FIT_AI_API_KEY: random(), FIT_AI_BASE_URL: 'https://provider.invalid/v1'
   });
   for (const name of ['server', 'config', 'account-server', 'advisor-server']) {
     delete require.cache[require.resolve('../' + name)];
@@ -20,7 +21,15 @@ module.exports = async random => {
   const tables = { spaces: [], profiles: [], fit_accounts: [] };
   global.fetch = async (url, options) => {
     const parsed = new URL(url);
+    if (parsed.origin === 'https://provider.invalid') {
+      assert.equal(parsed.pathname, '/v1/chat/completions');
+      assert.equal(options.headers.Authorization, 'Bearer ' + process.env.FIT_AI_API_KEY);
+      assert.equal(options.headers.apikey, undefined);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ reply: 'ok', changes: [] }) } }] });
+    }
     assert.equal(parsed.origin, 'https://database.invalid');
+    assert.equal(options.headers.apikey, process.env.FIT_SUPABASE_SECRET_KEY);
+    assert.equal(options.headers.Authorization, undefined);
     const table = parsed.pathname.split('/').at(-1);
     const rows = tables[table];
     if (table === 'fit_accounts') {
@@ -64,6 +73,26 @@ module.exports = async random => {
     const original = { email: 'account@example.invalid', password: random() };
     const { data, cookie } = await auth('register', original);
     const body = { accountId: data.id, password: original.password };
+    const second = await auth('login', original);
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const ping = await (await http(origin + '/api/ping')).json();
+    assert.deepEqual(ping, { ok: true, cloud: true, sync: 3, accounts: true, ai: true });
+    const document = { fitstudio_v1: { logs: [] } };
+    const write = await http(origin + '/api/account/data', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ accountId: data.id, revision: 0, document })
+    });
+    assert.equal(write.status, 200);
+    const synced = await http(origin + '/api/account/data', { headers: { cookie: second.cookie } });
+    assert.deepEqual((await synced.json()).document, document);
+    const advisor = await http(origin + '/api/plan-advisor', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', cookie: second.cookie },
+      body: JSON.stringify({ consent: true, messages: [{ role: 'user', content: '调整计划' }],
+        context: { days: Array.from({ length: 7 }, () => ({})), scope: 'week' } })
+    });
+    assert.equal(advisor.status, 200);
+    assert.equal((await advisor.json()).reply, 'ok');
+    console.log('PASS hosted configuration, two-session sync and separate Supabase and AI credentials (mock)');
     const recovery = await require('./accounts.cjs').checkStoredAuth(tables.fit_accounts[0], auth, original, cookie);
     const hash = tables.fit_accounts[0].password_hash;
     for (const invalid of ['bad-format', hash.slice(0, -2), hash + '00']) {

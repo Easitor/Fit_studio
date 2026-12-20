@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: fit-studio
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/ping
+    envVars:
+      - key: HOST
+        value: "0.0.0.0"
+      - key: FIT_AUTH_SECRET
+        generateValue: true
+      - key: SYNC_SECRET
+        generateValue: true
+      - key: SUPABASE_URL
+        sync: false
+      - key: FIT_SUPABASE_SECRET_KEY
+        sync: false
+    # Add FIT_AI_API_KEY in the dashboard only after setting provider spending limits.

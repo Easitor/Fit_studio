@@ -65,6 +65,14 @@ node -p "require('node:crypto').randomBytes(32).toString('hex')"
 |FIT_AI_API_KEY、OPENAI_API_KEY|两个选一个，前者优先。需同时开启账号|
 |FIT_AI_BASE_URL、FIT_AI_MODEL|默认 https://api.openai.com/v1 和 gpt-4.1-mini。只配置可信 HTTPS 兼容服务|
 
+### 在 Render 上部署完整版
+
+1. 在 [Supabase](https://supabase.com/dashboard) 新建独立项目，选定数据区域。确认 Data API 已启用且暴露 public schema。在空库的 SQL Editor 中依次运行 [accounts.sql](accounts.sql) 和 [spaces.sql](spaces.sql)。已有数据库请先看下方迁移说明。
+2. [在 Render 打开部署模板](https://render.com/deploy?repo=https://github.com/Easitor/Fit_studio)，核对仓库、区域和 Free 实例。填写项目根地址 `SUPABASE_URL` 与服务端密钥 `FIT_SUPABASE_SECRET_KEY`（在 Supabase 的 API Keys 创建专用 `sb_secret_` 密钥）。不要填写数据库密码或公开密钥。[模板](render.yaml) 分别生成两个签名密钥，重部署时要保留它们。使用平台分配的端口，无需磁盘或 SQLite。
+3. 在模型服务商处设置独立项目、用量限制和费用上限后，在 Render 服务的 Environment 添加 `FIT_AI_API_KEY` 并重新部署。使用其他兼容服务时同时设置 `FIT_AI_BASE_URL` 与 `FIT_AI_MODEL`。本站允许公开注册，每个登录账号都可使用联网助手。每账号限流不能代替全站预算控制。不填密钥仍可用本地建议。
+4. 打开 Render 分配的 HTTPS 根网址。在同一网址的 `/api/ping` 检查 accounts、cloud、ai，然后按[部署检查](docs/DEPLOYMENT_CHECKLIST.md)验证实际读写。GitHub Pages 和新网址各自保存本机数据。迁移前先导出 JSON，在新站导入后首次注册时选择合并访客记录。个人账号登录后自动同步，伙伴空间入口位于访客模式。
+5. [免费实例](https://render.com/docs/free)闲置后会休眠，唤醒时可能需稍候再重试。此模板关闭代码推送自动部署，更新时请核对变更并在 Render 手动部署。不要把密钥写进仓库、前端或日志。
+
 ### Supabase 与部署
 
 1. 用隔离项目预演，备份后验证还原。新建账号库时确认 SQL 当前 schema 是 public，再执行 [accounts.sql](accounts.sql)。需要伙伴空间时，先确定 public.spaces 与 public.profiles 都不存在，再执行 [spaces.sql](spaces.sql)。不要对已有库自动执行，尤其要核对同名 profiles 表。自定义 schema 需另行配置 PostgREST 与服务端访问方式。
