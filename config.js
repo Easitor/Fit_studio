@@ -18,6 +18,8 @@ function loadConfig(env) {
   const authSecret = env.FIT_AUTH_SECRET;
   const syncSecret = env.SYNC_SECRET;
   const apiKey = env.FIT_AI_API_KEY || env.OPENAI_API_KEY;
+  const limit = env.FIT_AI_MAX_CALLS_24H ?? '100';
+  if (!/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))) throw new Error('Invalid FIT_AI_MAX_CALLS_24H');
   const remote = Boolean(dbUrl && secretKey);
   if (remote && localFile) throw new Error('Select one account store: SQLite or Supabase');
   const keys = [authSecret, syncSecret].filter(Boolean);
@@ -27,7 +29,7 @@ function loadConfig(env) {
     port, host: env.HOST || '127.0.0.1', dbUrl, secretKey, remote, localFile, authSecret, syncSecret,
     cloudReady: Boolean(remote && syncSecret),
     accountsReady: Boolean(authSecret && (remote || localFile)),
-    apiKey, model: env.FIT_AI_MODEL || 'gpt-4.1-mini',
+    apiKey, aiMaxCalls: Number(limit), model: env.FIT_AI_MODEL || 'gpt-4.1-mini',
     baseUrl: httpsEndpoint(env.FIT_AI_BASE_URL || 'https://api.openai.com/v1')
   });
 }

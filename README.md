@@ -64,6 +64,7 @@ node -p "require('node:crypto').randomBytes(32).toString('hex')"
 |FIT_SUPABASE_SECRET_KEY|仅服务端使用。旧式 SUPABASE_SERVICE_ROLE_KEY 可替代，前者优先|
 |SYNC_SECRET|独立于账号、数据库和模型的随机密钥，至少 32 字符。配合 Supabase 开启伙伴空间|
 |FIT_AI_API_KEY、OPENAI_API_KEY|两个选一个，前者优先。需同时开启账号|
+|FIT_AI_MAX_CALLS_24H|每进程固定 24 小时窗口最多调用次数，默认 100，0 关闭联网，失败也计数。重启重置，多实例不共享。详见 [助手设计](docs/AI_ARCHITECTURE.md)|
 |FIT_AI_BASE_URL、FIT_AI_MODEL|默认 https://api.openai.com/v1 和 gpt-4.1-mini。只配置可信 HTTPS 兼容服务|
 
 ### 在 Render 上部署完整版
