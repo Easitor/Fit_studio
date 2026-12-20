@@ -1086,7 +1086,7 @@
   function renderCoach() {
     const box = $('coachList');
     if (!PL) { box.innerHTML = ''; return; }
-    const sug = Coach.suggestions(PL, store, weekIndex(), selDate)
+    const sug = Coach.suggestions(PL, store, weekIndex(), selDate, sessionPlan(selDate).items)
       .filter(s => !injuryActive() || s.kind === 'deload' || s.kind === 'hint');
     if (injuryActive()) sug.unshift({ kind: 'hint', text: '伤病周期间减少抓握训练，暂停加重建议。请逐项确认动作是否适合，必要时改为休息。' });
     $('coachSub').textContent = PL.PHASES[PL.phaseOfWeek(weekIndex())].name + ' · 根据训练记录动态生成';
@@ -2407,6 +2407,34 @@
 
   function renderTrend(days, end, id) {
     const span = Number($('trendSpan').value);
+    const selected = days.filter(day => day.date <= end);
+    const rx = PL && Object.hasOwn(EX, id) ? dayRx(id, end) : null;
+    const unit = rx ? setUnit(rx) : '';
+    const progress = Coach.progression(selected, rx, unit, injuryActive());
+    $('progressSignal').textContent = progress.text;
+    $('progressTarget').textContent = rx ? '按当前目标对照 · ' + rx.s + ' 组 × ' + rx.r : '当前动作暂无处方';
+    const { records, events } = TrainingTools.personalRecords(selected, end, unit);
+    const list = $('prList');
+    list.replaceChildren();
+    for (const row of records) {
+      const li = document.createElement('li');
+      const label = document.createElement('span'), value = document.createElement('strong');
+      label.textContent = row.label;
+      value.textContent = row.value + ' ' + row.unit;
+      const stamp = document.createElement('small');
+      stamp.textContent = row.date + (row.before == null ? ' · 首次记录' : ' · 原 ' + row.before + ' ' + row.unit);
+      li.append(label, value, stamp);
+      list.append(li);
+    }
+    const broken = events.filter(event => event.date === end);
+    $('prSummary').textContent = '个人最佳 PR · ' + (broken.length ? '当日刷新 ' + broken.length + ' 项' :
+      records.length ? '截至 ' + end : '暂无有效记录');
+    $('prEvents').replaceChildren(...events.slice(0, 10).map(row => {
+      const li = document.createElement('li');
+      li.textContent = row.date + ' · ' + row.label + ' · ' + row.before + ' → ' + row.value + ' ' + row.unit;
+      return li;
+    }));
+    $('prEventsTitle').hidden = !events.length;
     const fallback = PL && Object.hasOwn(EX, id) ? setUnit(EX[id].prepRx || getRx(id)) : '';
     const { current: a, previous: b, start, previousStart, previousEnd } =
       TrainingTools.exerciseTrend(days, end, span, fallback);
@@ -2661,7 +2689,7 @@
         <h3>加重规则：RPE 驱动的双重渐进</h3>
         <ol class="rules">
           <li>主项重量按 1RM 百分比给出起始值，<b>实际以 RPE 为准</b>：目标次数做完还能再做 2 次就对了。</li>
-          <li>所有组达到次数上限且 RPE ≤7 → 下次 +2.5kg（杠铃）/ +2kg（哑铃），回到次数下限重新爬。</li>
+          <li>连续两次按目标组数在同一重量完成，每组达到次数上限且 RPE ≤7，才提示考虑加重，回到次数下限重新爬。</li>
           <li>RPE ≥9.5 或次数倒退 → 重量回调 5%，检查睡眠和热量。</li>
           <li>第 4、8 周自动减量（组数−1、RPE−2）；第 12 周测试主项 1RM/5RM。</li>
           <li>练后点动作行「记录」录入重量/次数/RPE，<b>教练建议卡会自动给出加重/减量/换动作方案</b>，一键采纳。</li>

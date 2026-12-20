@@ -195,6 +195,40 @@ const TrainingTools = (() => {
     return { current, previous, start: date(span - 1), previousStart: date(2 * span - 1), previousEnd: date(span) };
   }
 
+  // 截至所选日逐日扫描。按单位隔离，平纪录保留首次日期。
+  function personalRecords(days, end, fallback) {
+    const best = new Map(), events = [];
+    function track(key, label, value, date, unit) {
+      const previous = best.get(key);
+      if (!Number.isFinite(value) || value <= 0 || (previous && value <= previous.value)) return;
+      const entry = { label, value, unit, date, before: previous?.value };
+      best.set(key, entry);
+      if (previous) events.push(entry);
+    }
+    for (const day of days.slice().reverse()) {
+      if (day.date > end) continue;
+      const groups = new Map();
+      for (const set of day.sets) {
+        const unit = set.unit || fallback;
+        if (!['次', '次/侧', '米', '秒'].includes(unit)) continue;
+        const w = Number(set.w || 0), r = Number(set.r);
+        if (!groups.has(unit)) groups.set(unit, { peak: 0, volume: 0, loads: new Map() });
+        const group = groups.get(unit);
+        group.peak = Math.max(group.peak, w);
+        group.loads.set(w, Math.max(group.loads.get(w) || 0, r));
+        if (unit.startsWith('次')) group.volume += w * r;
+      }
+      for (const [unit, group] of groups) {
+        track(unit + ':peak', '单组最大重量（' + unit + '）', group.peak, day.date, 'kg');
+        track(unit + ':volume', '单日容量', Number(group.volume.toFixed(6)), day.date, 'kg·' + unit);
+        for (const [w, amount] of group.loads) {
+          track(unit + ':' + w, (w ? w + ' kg' : '无外部负重') + ' 单组', amount, day.date, unit);
+        }
+      }
+    }
+    return { records: [...best.values()].sort((a,b) => b.date.localeCompare(a.date)), events: events.reverse() };
+  }
+
   function summarizeTrainingDays(dates, store, setsOf) {
     const days = new Map(dates.map(date => {
       const checks = Array.isArray(store.exDone[date]) ? store.exDone[date].filter(id => typeof id === 'string') : [];
@@ -233,5 +267,5 @@ const TrainingTools = (() => {
     return days;
   }
 
-  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory, exerciseTrend };
+  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory, exerciseTrend, personalRecords };
 })();

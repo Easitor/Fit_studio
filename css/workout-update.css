@@ -164,6 +164,16 @@
 #trendReport tr > :nth-child(2) { color:var(--green2); font-weight:700 }
 #trendNote, #trendRange, #trendReport th { color:var(--dim) }
 #trendNote { display:block; font-size:12px; margin-top:5px }
+.progress-readout, .pr-panel { border-top:1px solid var(--line); padding-top:10px; margin-top:12px }
+#progressTarget, #prList small { color:var(--dim); font-size:12px }
+#progressSignal { margin-top:5px }
+#prSummary { cursor:pointer; color:var(--green2); font-size:14px; padding:12px 0; min-height:44px }
+#prList, #prEvents { list-style:none; padding:0; margin:0 }
+#prList li { display:grid; grid-template-columns:1fr auto; gap:3px 6px; padding:8px 0; border-top:1px solid var(--line) }
+#prList small { grid-column:1 / -1 }
+#prList strong { color:var(--green2) }
+#prEventsTitle { margin-top:12px }
+#prEvents li { padding-top:6px }
 #historySummary, .history-days { font-size:13px; color:var(--dim) }
 #historyBars { display:flex; gap:4px; margin:8px 0 14px; font-variant-numeric:tabular-nums }
 #historyBars button { flex:1; max-width:110px; min-width:0; display:flex; flex-direction:column; justify-content:end;

@@ -83,6 +83,46 @@ assert.equal(trend.previous.volume.get('次'), 110);
 assert.equal(T.exerciseTrend(periods, '2026-03-09', 28, '次').current.sets, 7);
 console.log('PASS rolling trends, calendar boundaries, pain-only days and unit isolation');
 
+const target = { s: 2, r: '8–12' };
+const sessions = (r, rpe) => ['25','18','11','04'].map(d => ({
+  date: '2026-04-' + d, sets: [0,1].map(() => ({ w: 20, r, rpe, unit: '次' }))
+}));
+const signal = days => Coach.progression(days, target, '次').kind;
+const strong = sessions(12, 7);
+assert.equal(signal(strong), 'up');
+assert.equal(signal(strong.slice(0, 1)), 'hold');
+assert.equal(Coach.progression(strong, target, '次', true).kind, 'paused');
+assert.equal(Coach.progression(strong, target, '秒').kind, 'other');
+assert.equal(signal(sessions(12, 0)), 'missing');
+assert.equal(signal(sessions(10, 9.5)), 'down');
+strong[0].sets[1].r = 9;
+assert.equal(signal(strong), 'hold');
+strong[0].pain = true;
+assert.equal(signal(strong), 'pain');
+const flat = sessions(10, 8);
+assert.equal(signal(flat), 'plateau');
+assert.equal(signal(flat.slice(0, 3)), 'hold');
+flat[0].sets.forEach(set => { set.rpe = 7; });
+assert.equal(signal(flat), 'hold');
+flat[0].sets[1].w = 22;
+assert.equal(signal(flat), 'partial');
+console.log('PASS progression checks every set, effort, pain, comparable days and possible plateau');
+
+const prDays = T.exerciseHistory([
+  { d: '2026-05-01', id: 'row', r: 6, w: 20 },
+  { d: '2026-05-02', id: 'row', sets: [{ r: 8, w: 20 }, { r: 7, w: 20 }, { r: 50, unit: '秒' }] },
+  { d: '2026-05-03', id: 'row', r: 8, w: 20 },
+  { d: '2026-05-04', id: 'row', r: 9, w: 30 }
+], setsOf).get('row');
+const pr = T.personalRecords(prDays, '2026-05-03', '次');
+assert.equal(pr.events.length, 2);
+assert.equal(pr.records.find(r => r.unit === 'kg·次').value, 300);
+assert.equal(pr.records.find(r => r.unit === 'kg').date, '2026-05-01');
+assert.equal(pr.records.find(r => r.unit === '次').date, '2026-05-02');
+assert.equal(pr.records.find(r => r.unit === '秒').value, 50);
+assert.equal(T.personalRecords(prDays, '2026-05-04', '次').records.find(r => r.unit === 'kg').value, 30);
+console.log('PASS dated PRs, ties, same-load best, time units and daily volume');
+
 const context = { reference: day, scope: 'week', lowerKeys: [], catalog: EX, sessions: PLAN.SESSIONS,
   days: [{ target: day, date: day, label: '周一', weekday: 1, session: 'A',
     exercises: [{ id: 'bb-squat', sets: 4, reps: '8' }] }] };

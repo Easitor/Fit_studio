@@ -14,7 +14,7 @@
 |server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
 |account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
 |advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
-|manifest.json、sw.js|应用图标和启动设置。预缓存 v29 共 62 项，导航联网优先，离线回退首页。API 不缓存|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v30 共 62 项，导航联网优先，离线回退首页。API 不缓存|
 
 ## GitHub Pages 网页版
 
