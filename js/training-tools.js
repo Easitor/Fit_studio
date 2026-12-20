@@ -229,6 +229,18 @@ const TrainingTools = (() => {
     return { records: [...best.values()].sort((a,b) => b.date.localeCompare(a.date)), events: events.reverse() };
   }
 
+  // 主项手工记录按动作和次数分别比较，不并入训练日容量。新记录排在数组前面。
+  function liftRecords(lifts) {
+    const best = new Map();
+    for (let i = lifts.length - 1; i >= 0; i--) {
+      const row = lifts[i];
+      const key = row.id + ':' + row.r;
+      const old = best.get(key);
+      if (!old || row.w > old.w || (row.w === old.w && row.d < old.d)) best.set(key, row);
+    }
+    return new Set(best.values());
+  }
+
   function summarizeTrainingDays(dates, store, setsOf) {
     const days = new Map(dates.map(date => {
       const checks = Array.isArray(store.exDone[date]) ? store.exDone[date].filter(id => typeof id === 'string') : [];
@@ -267,5 +279,5 @@ const TrainingTools = (() => {
     return days;
   }
 
-  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory, exerciseTrend, personalRecords };
+  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory, exerciseTrend, personalRecords, liftRecords };
 })();

@@ -108,6 +108,25 @@ flat[0].sets[1].w = 22;
 assert.equal(signal(flat), 'partial');
 console.log('PASS progression checks every set, effort, pain, comparable days and possible plateau');
 
+const rowId = 'bb-row';
+const advice = logs => Coach.suggestions(PLAN, { logs, done: {}, ov: {}, wov: {} }, 1,
+  '2026-04-26', [{ id: rowId, rx: target, sets: 2 }]).find(s => s.id === rowId);
+const eligible = sessions(12, 7).map(d => ({ id: rowId, d: d.date, sets: d.sets }));
+eligible.push({ id: rowId, d: '2026-05-01', pain: true });
+assert.equal(advice(eligible).w, 22.5);
+eligible[0].sets[1].rpe = 8;
+assert.equal(advice(eligible.slice(0, 2)), undefined);
+assert.equal(advice(eligible).kind, 'hint');
+eligible.push({ id: rowId, d: '2026-04-25', pain: true });
+assert.equal(advice(eligible).kind, 'swap');
+console.log('PASS coach ignores future logs and checks all sets and same-day pain');
+
+const lifts = [25, 20, 25, 10].map(w => ({ w, r: 5, id: rowId, d: '2026-04-01' }));
+lifts[3].r = 10;
+assert.deepEqual([...T.liftRecords(lifts)], [lifts[3], lifts[2]]);
+assert.ok(T.liftRecords(lifts.slice(1, 2)).has(lifts[1]));
+console.log('PASS manual lift PRs compare like repetitions and retain the first tie');
+
 const prDays = T.exerciseHistory([
   { d: '2026-05-01', id: 'row', r: 6, w: 20 },
   { d: '2026-05-02', id: 'row', sets: [{ r: 8, w: 20 }, { r: 7, w: 20 }, { r: 50, unit: '秒' }] },

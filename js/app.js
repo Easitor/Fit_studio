@@ -2616,8 +2616,9 @@
   }
   function renderLifts() {
     const box = $('liftLog');
+    const best = TrainingTools.liftRecords(store.lifts);
     box.innerHTML = store.lifts.slice(0, 30).map((x, i) =>
-      `<div class="lift-row"><span>${escapeHtml(x.d)}</span><b>${escapeHtml(EX[x.id] ? EX[x.id].name : x.id)}</b><span>${escapeHtml(x.w)}kg × ${escapeHtml(x.r)}</span><button class="del" data-i="${i}">删除</button></div>`).join('') || '<div class="lift-row"><span>暂无记录</span></div>';
+      `<div class="lift-row"><span>${escapeHtml(x.d)}</span><b>${escapeHtml(EX[x.id] ? EX[x.id].name : x.id)}</b><span>${escapeHtml(x.w)}kg × ${escapeHtml(x.r)}${best.has(x) ? ' <strong class="lift-pr" title="同动作、同次数的最高重量">PR</strong>' : ''}</span><button class="del" data-i="${i}">删除</button></div>`).join('') || '<div class="lift-row"><span>暂无记录</span></div>';
     box.querySelectorAll('.del').forEach(b => b.onclick = () => {
       if (guard()) return;
       const i = +b.dataset.i;
@@ -3377,6 +3378,7 @@
     const msgs = [];
     if (!navigator.onLine) msgs.push('📴 离线中：训练与记录照常保存在本机' + (Account.user || Sync.available() ? '，联网后自动同步' : ''));
     if (storageProblem) msgs.push('⚠ 存储写入失败：请导出备份或清理旧记录');
+    if (Account.conflicts) msgs.push('同步暂停 · 请到「账号与同步」核对两端记录');
     if (recoverNotice) msgs.push('🛟 ' + recoverNotice);
     if (!msgs.length) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
     bar.innerHTML = msgs.map(m => `<span>${escapeHtml(m)}</span>`).join('') + '<button class="status-close" id="statusClose" title="收起">✕</button>';
@@ -3470,7 +3472,12 @@
     if (type === 'update' && isRo()) toast('☁ ' + (activeProfile().owner || '对方') + ' 的记录已更新');
     if (type === 'left') toast('已退出同步空间');
   });
+  let hadConflicts = false;
   Account.init(type => {
+    if (hadConflicts !== !!Account.conflicts) {
+      hadConflicts = !!Account.conflicts;
+      renderStatus();
+    }
     if (type === 'data') { reloadFromStorage(); renderAll(); }
     else { renderAccount(); renderAdvisor(); renderSyncPage(); }
   });

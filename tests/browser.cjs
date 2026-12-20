@@ -99,6 +99,7 @@ async function main() {
     const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
     assert.equal(backup.data.me.bw.at(-1).v, 75.5);
     assert.deepEqual(backup.data.me.lifts.map(row => [row.w, row.r]), [[12.5, 5]]);
+    assert.equal(await page.textContent('#liftLog .lift-pr'), 'PR');
     console.log('PASS lift entry rejects negative weight and fractional repetitions');
     assert.ok(!('sync' in backup));
     const invalid = structuredClone(backup);
@@ -242,6 +243,7 @@ async function main() {
     await pushed;
     await second.context().setOffline(false);
     await second.waitForSelector('#syncConflict');
+    assert.match(await second.textContent('#statusBar'), /同步暂停/);
     assert.match(await second.textContent('#conflictRows'), /本机 · 78.5.*云端 · 77.5/);
     await second.click('#preferCloud');
     await second.waitForSelector('#syncConflict', { state: 'hidden' });

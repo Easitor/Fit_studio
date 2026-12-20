@@ -170,6 +170,7 @@
 #trendReport tr > :nth-child(2) { color:var(--green2); font-weight:700 }
 #trendNote, #trendRange, #trendReport th { color:var(--dim) }
 #trendNote { display:block; font-size:12px; margin-top:5px }
+.lift-pr { color:var(--green2); font-size:12px }
 .progress-readout, .pr-panel { border-top:1px solid var(--line); padding-top:10px; margin-top:12px }
 #progressTarget, #prList small { color:var(--dim); font-size:12px }
 #progressSignal { margin-top:5px }
