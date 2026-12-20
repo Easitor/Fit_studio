@@ -23,7 +23,8 @@ async function main() {
   try {
     console.log('Browser', browser.version());
     async function open(width, height) {
-      const page = await browser.newPage({ viewport: { width, height } });
+      const context = await browser.newContext({ viewport: { width, height } });
+      const page = await context.newPage();
       page.setDefaultTimeout(7000);
       page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
       page.on('console', m => {
@@ -195,6 +196,16 @@ async function main() {
     assert.equal(await second.textContent('#sideWeight'), '75.5');
     console.log('PASS independent browser contexts, registration, login and SQLite synchronization');
 
+    const tabPeer = await page.context().newPage();
+    await tabPeer.goto(origin);
+    await tabPeer.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('已同步'));
+    await tabPeer.click('.nav-item[data-page="track"]');
+    await tabPeer.fill('#bwInput', '76.5');
+    await tabPeer.click('#bwAdd');
+    await page.waitForFunction(() => document.querySelector('#sideWeight').textContent === '76.5');
+    await tabPeer.close();
+    console.log('PASS account-scoped weight update in a second tab');
+
     await page.click('#accountSecurity summary');
     assert.ok(await manage.locator('[name=confirmPassword]').isDisabled());
     await manage.locator('[name=password]').fill(password);
@@ -314,7 +325,13 @@ async function main() {
     await mobile.waitForSelector('#logHistoryDays article');
     assert.equal(await mobile.locator('#logHistoryDays article').count(), 2);
     assert.equal(await mobile.inputValue('#quickWeight'), '14');
-    await mobile.click('#logClose');
+    await mobile.fill('#quickReps', '8');
+    await mobile.click('#logQuickSave');
+    assert.match(await mobile.textContent('#logQuickStatus'), /组已保存/);
+    await mobile.reload();
+    assert.ok(await mobile.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_v1')).logs
+      .some(log => log.sets?.some(set => set.w === 14 && set.r === 8))));
+    console.log('PASS offline quick set persists after mobile reload');
     console.log('PASS offline exercise comparison, date selection and read-only log history');
     await mobile.click('.bn-item[data-page="library"]');
     await mobile.waitForSelector('#libGrid canvas');

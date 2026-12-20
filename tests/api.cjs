@@ -55,6 +55,14 @@ module.exports = async origin => {
     assert.equal(synced.revision, 1);
     console.log('PASS ping, registration, login/logout, validation, SQLite sync and stale revision');
 
+    const first = cookie;
+    await request('account/register', 'POST', { ...credentials, email: 'other@example.invalid' }, 200);
+    assert.deepEqual((await request('account/data', 'GET', undefined, 200)).document, {});
+    await request('account/data', 'PUT', record, 401);
+    cookie = first;
+    assert.deepEqual(await request('account/data', 'GET', undefined, 200), synced);
+    console.log('PASS two-account read isolation and rejection of mismatched writes');
+
     const input = { messages: [{ role: 'user', content: '调整周计划' }],
       context: { days: Array.from({ length: 7 }, () => ({})), scope: 'week' } };
     await request('plan-advisor', 'POST', input, 400);

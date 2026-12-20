@@ -20,6 +20,7 @@ server.listen(0, '127.0.0.1', async () => {
     await require('./verify.cjs');
     await require('./offline.cjs');
     require('./domain.cjs');
+    await require('./sync.cjs')();
     await require('./api.cjs')(process.env.TEST_ORIGIN);
     await require('./accounts.cjs')(process.env.TEST_ORIGIN);
     await require('./spaces.cjs')(random);

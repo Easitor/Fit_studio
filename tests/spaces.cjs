@@ -53,13 +53,13 @@ module.exports = async random => {
     else throw new Error('Unexpected operation');
     return new Response(null, { status: 204 });
   };
-  async function call(path, method, body, device) {
+  async function call(path, method, body, device, status = 200) {
     const res = await http('http://127.0.0.1:' + server.address().port + '/api/' + path, {
       method, headers: { 'Content-Type': 'application/json', ...(device ?
         { 'x-sync-device': device.deviceId, 'x-sync-token': device.token } : {}) },
       body: JSON.stringify(body)
     });
-    assert.equal(res.status, 200);
+    assert.equal(res.status, status);
     return res.json();
   }
   try {
@@ -111,6 +111,9 @@ module.exports = async random => {
     const space = 'spaces/' + owner.code;
     const profiles = space + '/profiles';
     await call(profiles + '/' + member.deviceId + '~me', 'PUT', { data: { logs: [] } }, member);
+    await call(profiles + '/' + owner.deviceId + '~me', 'PUT', { data: {} }, member, 403);
+    await call(space, 'DELETE', undefined, member, 403);
+    console.log('PASS member cannot write owner profile or close space');
     const list = await call(profiles, 'GET', undefined, owner);
     assert.deepEqual(list.profiles[0].data, { logs: [] });
     await call(space, 'DELETE', undefined, owner);

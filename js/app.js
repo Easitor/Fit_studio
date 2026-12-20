@@ -3242,9 +3242,10 @@
   /* ---------- 跨标签页：别的标签改了数据，本页跟随，避免旧内存覆盖新数据 ---------- */
   window.addEventListener('storage', e => {
     if (!e.key) return;
-    if (e.key === PKEY || (e.key === dataKey(profiles.active) && e.newValue && e.newValue !== JSON.stringify(store))) {
+    const registry = localStorage.matches(e.key, PKEY);
+    if (registry || (localStorage.matches(e.key, dataKey(profiles.active)) && e.newValue && e.newValue !== JSON.stringify(store))) {
       reloadFromStorage(); renderAll(); renderBackupCard();
-      if (e.key !== PKEY) toast('其他标签页更新了数据，本页已同步');
+      if (!registry) toast('其他标签页更新了数据，本页已同步');
     }
   });
 

@@ -61,7 +61,8 @@ const Backup = (() => {
     let count = 0;
     try {
       for (const [key, value] of entries) {
-        storage.setItem(key, value);
+        if (value === null) storage.removeItem(key);
+        else storage.setItem(key, value);
         count++;
       }
     } catch (error) {

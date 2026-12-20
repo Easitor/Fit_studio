@@ -19,11 +19,12 @@ const Sync = (() => {
   async function doProbe() {
     if (!isWeb()) { probe = 'off'; return; }
     try {
-      const r = await fetch('/api/ping');
+      const r = await fetch('/api/ping', { signal: AbortSignal.timeout(15000) });
       const b = await r.json().catch(() => ({}));
       probe = (r.ok && b.ok && b.cloud) ? 'ok' : (r.ok && b.ok ? 'nocloud' : 'off');
     } catch (e) { probe = 'off'; }
   }
+  const currentSpace = space => space === cfg && localStorage.getItem(KEY) === JSON.stringify(space);
   const saveCfg = () => localStorage.setItem(KEY, JSON.stringify(cfg));
   function deviceSeed() {
     let seed = localStorage.getItem(DKEY);
@@ -42,16 +43,19 @@ const Sync = (() => {
     const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers);
     /* 令牌与设备id 都是 ASCII，可安全放进请求头；昵称含中文，只走 JSON 正文 */
     if (cfg && cfg.token) { headers['x-sync-device'] = cfg.deviceId; headers['x-sync-token'] = cfg.token; }
-    const res = await fetch('/api' + path, Object.assign({}, opts, { headers }));
+    const res = await fetch('/api' + path, Object.assign({}, opts, { headers, signal: AbortSignal.timeout(35000) }));
     const body = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(body.message || body.error || String(res.status)); e.status = res.status; throw e; }
     return body;
   }
 
   async function pushOwn() {
-    if (!cfg || !cfg.code || !cfg.token || !available() || pushing) return;
+    if (!cfg || !cfg.code || !cfg.token || !available() || pushing === cfg) return;
     const reg = readReg(); if (!reg) return;
-    pushing = true;
+    const space = cfg;
+    if (!currentSpace(space)) return;
+    pushing = space;
+    dirty = false; /* 等待期间的新保存必须保留到下一次推送 */
     try {
       for (const p of reg.list) {
         if (p.cloud) continue;
@@ -61,20 +65,24 @@ const Sync = (() => {
           method: 'PUT',
           body: JSON.stringify({ name: p.name, kind: p.kind, owner: cfg.nickname, data, updatedAt: Date.now() })
         });
+        if (!currentSpace(space)) return;
       }
-      dirty = false;
       lastSync = Date.now(); status = 'ok';
     } catch (e) {
+      if (!currentSpace(space)) return;
       dirty = true; /* 推送失败保留脏标记，下次轮询重试 */
       throw e;
-    } finally { pushing = false; }
+    } finally { if (pushing === space) pushing = false; }
   }
 
   async function pull(manual = false) {
-    if (!cfg || !cfg.code || !cfg.token || !available() || pulling) return;
-    pulling = true;
+    if (!cfg || !cfg.code || !cfg.token || !available() || pulling === cfg) return;
+    const space = cfg;
+    if (!currentSpace(space)) return;
+    pulling = space;
     try {
       const { profiles: docs } = await api(`/spaces/${cfg.code}/profiles`);
+      if (!currentSpace(space)) return;
       const reg = readReg() || { active: 'me', list: [{ id: 'me', name: '示例 · 篮球计划', kind: 'me' }] };
       const seen = new Set();
       let changed = false, activeUpdated = false;
@@ -92,6 +100,7 @@ const Sync = (() => {
           if (reg.active === id) activeUpdated = true;
         }
       }
+      for (const p of reg.list) if (!seen.has(p.id)) removeCloudCache(p);
       const before = reg.list.length;
       reg.list = reg.list.filter(p => !p.cloud || seen.has(p.id));
       if (reg.list.length !== before) {
@@ -104,24 +113,31 @@ const Sync = (() => {
       }
       lastSync = Date.now(); status = 'ok';
     } catch (e) {
+      if (!currentSpace(space)) return;
       status = e.status === 503 ? 'unavailable' : (e.status === 404 ? 'bad-space' : e.status === 401 ? 'reauth' : 'error');
       if (status === 'bad-space') dropCfg('同步空间已不存在，本机训练数据不受影响。可重新创建或加入空间。', 'left');
       else if (status === 'reauth') dropCfg('同步令牌已失效，请重新创建或加入空间（本机训练数据不受影响）。', 'upgrade');
       if (manual) throw e;
-    } finally { pulling = false; }
+    } finally { if (pulling === space) pulling = false; }
   }
 
   /* 清掉失效配置与只读云档案，但保留本机档案与训练数据 */
   function dropCfg(msg, type) {
-    cfg = null; localStorage.removeItem(KEY);
+    cfg = null; dirty = false; lastSync = 0; localStorage.removeItem(KEY);
     clearTimeout(pushTimer); clearInterval(pollTimer); pollTimer = null;
     notice = msg || '';
     stripCloud();
     if (onChange) onChange(type || 'left');
   }
+  function removeCloudCache(p) {
+    if (!p.cloud || !String(p.id).startsWith('cloud:')) return;
+    localStorage.removeItem(dataKeyOf(p.id));
+    localStorage.removeItem(dataKeyOf(p.id) + ':bak');
+  }
   function stripCloud() {
     const reg = readReg();
     if (!reg) return;
+    reg.list.forEach(removeCloudCache);
     reg.list = reg.list.filter(p => !p.cloud);
     if (!reg.list.find(p => p.id === reg.active)) reg.active = reg.list[0] ? reg.list[0].id : 'me';
     localStorage.setItem(PKEY, JSON.stringify(reg));
@@ -149,14 +165,11 @@ const Sync = (() => {
     cfg = { code: r.code || code, deviceId: r.deviceId, nickname, token: r.token, role: r.role || 'member' };
     notice = ''; saveCfg(); startPoll();
     await pushOwn(); await pull();
-    return cfg.code;
+    return r.code || code;
   }
   function leave() {
-    cfg = null; localStorage.removeItem(KEY);
-    clearTimeout(pushTimer); clearInterval(pollTimer); pollTimer = null;
-    status = 'idle'; notice = '';
-    stripCloud();
-    if (onChange) onChange('left');
+    status = 'idle';
+    dropCfg('', 'left');
   }
 
   function startPoll() {
@@ -172,6 +185,13 @@ const Sync = (() => {
       notice = '云同步已升级为设备鉴权（修复了两人档案互相覆盖的问题），请重新创建或加入空间。本机训练数据不受影响。';
       stripCloud();
     }
+    window.addEventListener('online', reconnect);
+    window.addEventListener('storage', event => {
+      if (event.key === KEY && !currentSpace(cfg)) location.reload();
+    });
+    reconnect();
+  }
+  function reconnect() {
     doProbe().then(() => {
       if (onChange) onChange('probe');
       if (cfg && cfg.code && cfg.token && available()) {

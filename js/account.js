@@ -8,7 +8,6 @@ const Account = (() => {
   let user = staticSite ? null : read(marker);
   const prefix = user ? 'fit-account:' + user.id + ':' : '';
   const baseKey = prefix + 'sync-base';
-  let base = user ? read(baseKey) : null;
   let status = '', busy = null, timer = null, notify = () => {};
   let features = { staticSite };
   const scoped = /^fitstudio_(v1|profiles|data_.+|preimport_v1|lastexport_v1)(:bak)?$/;
@@ -35,21 +34,24 @@ const Account = (() => {
     }
     return result;
   }
-  function install(root, document) {
+  function install(root, document, confirmed, identity) {
+    const entries = [];
     const current = snapshot(root);
     const active = read(root + 'fitstudio_profiles')?.active;
     for (const key of Object.keys(current)) {
       if (!Object.hasOwn(document, key)) {
-        disk.removeItem(root + key);
-        disk.removeItem(root + key + ':bak');
+        entries.push([root + key, null], [root + key + ':bak', null]);
       }
     }
     for (const [key, value] of Object.entries(document)) {
       if (!dataset.test(key)) continue;
       const data = key === 'fitstudio_profiles' ? { ...value, active: value.list.find(p => p.id === active)?.id || value.list[0]?.id } : value;
       const raw = JSON.stringify(data);
-      if (disk.getItem(root + key) !== raw) disk.setItem(root + key, raw);
+      if (disk.getItem(root + key) !== raw) entries.push([root + key, raw]);
     }
+    entries.push([root + 'sync-base', JSON.stringify(confirmed)]);
+    if (identity) entries.push([marker, JSON.stringify(identity)]);
+    Backup.commit(disk, entries);
   }
 
   function combine(previous, local, remote, path = []) {
@@ -103,6 +105,7 @@ const Account = (() => {
     timer = setTimeout(() => sync().catch(() => {}), 850);
   }
   const storage = {
+    matches: (eventKey, key) => eventKey === physical(key),
     get length() { return disk.length; },
     key(index) { return disk.key(index); },
     getItem: key => disk.getItem(physical(key)),
@@ -123,6 +126,8 @@ const Account = (() => {
     for (let attempt = 0; attempt < 5; attempt++) {
       const latest = await api('account/data');
       if (latest.id !== user.id) throw Object.assign(new Error('登录账号已切换，请重新登录。'), { status: 401 });
+      const base = read(baseKey);
+      if (base?.revision > latest.revision) continue;
       const sent = snapshot(prefix);
       const merged = combine(base?.document || {}, sent, latest.document);
       let confirmed = latest;
@@ -132,9 +137,10 @@ const Account = (() => {
       }
       const current = snapshot(prefix);
       const next = combine(sent, current, confirmed.document);
-      install(prefix, next);
-      disk.setItem(baseKey, JSON.stringify(confirmed));
-      base = confirmed;
+      if (read(marker)?.id !== user.id) throw Object.assign(new Error('登录账号已切换。'), { status: 401 });
+      const saved = read(baseKey);
+      if (saved?.revision > confirmed.revision) continue;
+      install(prefix, next, confirmed);
       if (!equal(current, next)) notify('data');
       if (!equal(next, confirmed.document)) schedule();
       statusText('已同步 · ' + new Date().toLocaleTimeString('zh-CN'));
@@ -159,9 +165,7 @@ const Account = (() => {
     const original = read(root + 'sync-base');
     const existing = original ? combine(original.document, cached, document) : document;
     const imported = importDevice ? combine({}, existing, snapshot('')) : existing;
-    install(root, imported);
-    disk.setItem(root + 'sync-base', JSON.stringify({ document, revision }));
-    disk.setItem(marker, JSON.stringify({ id: incoming.id, email: incoming.email }));
+    install(root, imported, { document, revision }, { id: incoming.id, email: incoming.email });
     location.reload();
   }
   async function logout() {

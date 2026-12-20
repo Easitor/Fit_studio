@@ -14,7 +14,7 @@
 |server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
 |account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
 |advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
-|manifest.json、sw.js|应用图标和启动设置。预缓存 v27 共 62 项，导航联网优先，离线回退首页。API 不缓存|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v28 共 62 项，导航联网优先，离线回退首页。API 不缓存|
 
 ## GitHub Pages 网页版
 
@@ -47,8 +47,8 @@
 个人账号表 fit_accounts 以 UUID 为主键。邮箱唯一，password_hash 存盐和 scrypt 结果，recovery_hash 存高熵恢复码的摘要，sessions 存会话列表，auth_version 保护认证状态并发更新。训练文档 document 在 Supabase 为 JSONB，SQLite 为 JSON 文本，revision 用于版本比较。详见 [账号迁移](ACCOUNT_MIGRATION.md)。
 
 - 访客主档案 fitstudio_v1、档案列表 fitstudio_profiles 和其他 fitstudio_data_* 使用原键。账号以 fit-account、账号 ID 和冒号作前缀。逐组记录兼容旧 w/r 和 sets，计时轮次保存在 stepSeconds。
-- 个人账号约每 12 秒拉取，保存后防抖。上次同步基线与本地、远端做三方合并。单端变化取变化方，对象递归，列表按 ID、记录标识和出现次数合并，冲突标量和计划数组偏向本地。写冲突时重新读取，最多尝试五轮。大文档会增加带宽和存储压力。
-- 访客伙伴空间用 spaces.code 及 profiles 的 space_code、profile_id 联合主键，后者由设备 ID 与本地档案 ID 组成。签名绑定空间、设备和角色。约 30 秒轮询，伙伴副本只读，自己按整份档案推送。个人账号模式不启动此轮询。
+- 个人账号约每 12 秒拉取，保存后防抖。上次同步基线与本地、远端做三方合并。单端变化取变化方，对象递归，列表按 ID、记录标识和出现次数合并，冲突标量和计划数组偏向本地。写冲突时重新读取，最多尝试五轮。每轮从本机读取基线，若其他标签已写入更新版本则重试。按账号前缀响应存储事件。档案、基线与登录标记通过 Backup.commit 批量写入，null 表示删除，失败时逆序恢复。大文档会增加带宽和存储压力。
+- 访客伙伴空间用 spaces.code 及 profiles 的 space_code、profile_id 联合主键，后者由设备 ID 与本地档案 ID 组成。签名绑定空间、设备和角色。约 30 秒轮询，伙伴副本只读，自己按整份档案推送。个人账号模式不启动此轮询。联网事件重新探测服务。拉取和推送在响应后核对空间配置，退出时移除已登记的只读缓存。上传期间的新保存留到下轮推送。
 - 当前备份格式为 app=fit-studio、version=1，旧 fitstudio/entries 走合并导入。导入前保存快照，写入中失败尝试恢复原值。浏览器存储不提供跨标签事务。
 
 ## 扩展点
