@@ -662,6 +662,11 @@ body.logging-workout{overflow:hidden}
   display:block;width:100%;min-height:54px;margin-top:5px;padding:8px 10px;border:1px solid #3b4a52;border-radius:10px;
   font-weight:700;font-size:1.25rem;font-variant-numeric:tabular-nums;color:var(--txt);background:#17232b;
 }
+.quick-adjust{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+.quick-adjust button{min-height:44px;border:1px solid #3b4a52;border-radius:10px;background:#17232b;
+  color:var(--green2);font:inherit;font-size:.875rem;font-weight:600;padding:3px;touch-action:manipulation}
+.quick-adjust button:active{background:#254337}
+#usePriorSet{min-height:44px;margin-top:6px}
 .quick-last{margin:9px 0 13px}
 .quick-log-actions{display:flex;flex-wrap:wrap;gap:8px}
 .quick-log-actions .btn{min-height:48px;padding:10px 13px;font-size:1rem}

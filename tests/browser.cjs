@@ -23,7 +23,8 @@ async function main() {
   try {
     console.log('Browser', browser.version());
     async function open(width, height) {
-      const page = await browser.newPage({ viewport: { width, height } });
+      const context = await browser.newContext({ viewport: { width, height } });
+      const page = await context.newPage();
       page.setDefaultTimeout(7000);
       page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
       page.on('console', m => {
@@ -82,12 +83,32 @@ async function main() {
       await nav(name);
       await page.waitForSelector('#page-' + name + '.active');
     }
+    await page.fill('#liftWeight', '-1');
+    await page.fill('#liftReps', '5');
+    await page.click('#liftAdd');
+    assert.match(await page.textContent('#toast'), /大于 0/);
+    await page.fill('#liftWeight', '12.5');
+    await page.fill('#liftReps', '5.5');
+    await page.click('#liftAdd');
+    assert.match(await page.textContent('#toast'), /正整数/);
+    await page.fill('#liftReps', '5');
+    await page.click('#liftAdd');
     await page.fill('#bwInput', '75.5');
     await page.click('#bwAdd');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
     const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
     assert.equal(backup.data.me.bw.at(-1).v, 75.5);
+    assert.deepEqual(backup.data.me.lifts.map(row => [row.w, row.r]), [[12.5, 5]]);
+    assert.equal(await page.textContent('#liftLog .lift-pr'), 'PR');
+    console.log('PASS lift entry rejects negative weight and fractional repetitions');
     assert.ok(!('sync' in backup));
+    const invalid = structuredClone(backup);
+    invalid.data.me.logs = [null];
+    await page.setInputFiles('#importFile', { name: 'invalid.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(invalid)) });
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('logs 第 1 条'));
+    assert.equal(await page.textContent('#sideWeight'), '75.5');
+    console.log('PASS invalid import identifies record before changing profile');
     backup.data.me.bw.at(-1).v = 74;
     page.once('dialog', dialog => dialog.accept());
     await page.setInputFiles('#importFile', { name: 'backup.json', mimeType: 'application/json',
@@ -134,6 +155,7 @@ async function main() {
       }
     }
     console.log('PASS new profile, questionnaire and injury mode on and off');
+    const cleanProfile = await page.evaluate(id => localStorage.getItem('fitstudio_data_' + id), profileId);
     // Synthetic labels must remain plain text, even outside the backup importer.
     await page.evaluate(id => {
       const key = 'fitstudio_data_' + id;
@@ -153,6 +175,7 @@ async function main() {
     assert.equal(await page.locator('#liftLog [data-test-label]').count(), 0);
     assert.ok((await page.textContent('#liftLog')).includes('<em data-test-label>'));
     await page.selectOption('#profileSel', 'me');
+    await page.evaluate(([id, raw]) => localStorage.setItem('fitstudio_data_' + id, raw), [profileId, cleanProfile]);
     console.log('PASS sample profile, in-workout motion controls and plain-text diet and lift rendering');
     console.log('PASS desktop navigation, rest timer, weight export and custom plan');
 
@@ -194,6 +217,45 @@ async function main() {
     await second.click('.nav-item[data-page="train"]');
     assert.equal(await second.textContent('#sideWeight'), '75.5');
     console.log('PASS independent browser contexts, registration, login and SQLite synchronization');
+
+    const tabPeer = await page.context().newPage();
+    await tabPeer.goto(origin);
+    await tabPeer.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('已同步'));
+    await tabPeer.click('.nav-item[data-page="track"]');
+    await tabPeer.fill('#bwInput', '76.5');
+    await tabPeer.click('#bwAdd');
+    await page.waitForFunction(() => document.querySelector('#sideWeight').textContent === '76.5');
+    await tabPeer.close();
+    console.log('PASS account-scoped weight update in a second tab');
+
+    await second.context().setOffline(true);
+    await second.click('.nav-item[data-page="track"]');
+    await second.fill('#bwInput', '78.5');
+    await second.click('#bwAdd');
+    await second.click('.nav-item[data-page="sync"]');
+    await nav('track');
+    await page.fill('#bwInput', '77.5');
+    await page.click('#bwAdd');
+    await nav('sync');
+    const pushed = page.waitForResponse(r => r.url().endsWith('/api/account/data') &&
+      r.request().method() === 'PUT' && r.request().postDataJSON().document.fitstudio_v1.bw.at(-1).v === 77.5);
+    await page.click('#accountSync');
+    await pushed;
+    await second.context().setOffline(false);
+    await second.waitForSelector('#syncConflict');
+    assert.match(await second.textContent('#statusBar'), /同步暂停/);
+    assert.match(await second.textContent('#conflictRows'), /本机 · 78.5.*云端 · 77.5/);
+    await second.click('#preferCloud');
+    await second.waitForSelector('#syncConflict', { state: 'hidden' });
+    assert.equal(await second.textContent('#sideWeight'), '77.5');
+    await second.click('#syncRecovery summary');
+    const [alternate] = await Promise.all([second.waitForEvent('download'), second.click('#exportConflict')]);
+    assert.equal(JSON.parse(fs.readFileSync(await alternate.path(), 'utf8')).data.me.bw.at(-1).v, 78.5);
+    second.once('dialog', dialog => dialog.accept());
+    await second.click('#undoConflict');
+    await second.waitForSelector('#syncRecovery', { state: 'hidden' });
+    assert.equal(await second.textContent('#sideWeight'), '78.5');
+    console.log('PASS browser offline conflict, cloud selection, recovery download and undo');
 
     await page.click('#accountSecurity summary');
     assert.ok(await manage.locator('[name=confirmPassword]').isDisabled());
@@ -246,6 +308,30 @@ async function main() {
     await page.waitForSelector('#accountLogin');
     console.log('PASS browser recovery code, revoke, reset, relogin and delete');
 
+    const partner = await open(390, 844);
+    await partner.waitForFunction(() => navigator.serviceWorker.controller);
+    await partner.evaluate(() => {
+      localStorage.setItem('fitstudio_sync_v1', JSON.stringify({ code: 'A', deviceId: 'a', token: 'test' }));
+      const reg = JSON.parse(localStorage.getItem('fitstudio_profiles'));
+      reg.list.push({ cloud: true, id: 'cloud:b~me', name: 'B', kind: 'me' });
+      localStorage.setItem('fitstudio_profiles', JSON.stringify(reg));
+      localStorage.setItem('fitstudio_data_cloud:b~me', '{}');
+      localStorage.setItem('fitstudio_v1', JSON.stringify({ bw: [{ d: '2025-05-01', v: 71 }] }));
+    });
+    await partner.context().setOffline(true);
+    await partner.reload();
+    await partner.click('#bnMore');
+    await partner.getByRole('button', { name: /账号与同步/ }).click();
+    await partner.click('#legacySync summary');
+    partner.once('dialog', dialog => dialog.accept());
+    await partner.click('#btnLeaveSpace');
+    await partner.waitForSelector('#btnLeaveSpace', { state: 'detached' });
+    assert.deepEqual(await partner.evaluate(() => [localStorage.getItem('fitstudio_sync_v1'),
+      localStorage.getItem('fitstudio_data_cloud:b~me'), JSON.parse(localStorage.getItem('fitstudio_v1')).bw[0].v]),
+    [null, null, 71]);
+    await partner.context().close();
+    console.log('PASS mobile offline leave removes partner cache and keeps personal records');
+
     const mobile = await open(390, 844);
     await mobile.click('.bn-item[data-page="library"]');
     await mobile.waitForFunction(() => document.querySelectorAll('#libGrid canvas').length === 43);
@@ -275,6 +361,47 @@ async function main() {
     await mobile.waitForSelector('#page-library.active');
     await mobile.click('.bn-item[data-page="track"]');
     await mobile.waitForSelector('#historyEmpty');
+    assert.match(await mobile.textContent('#fatigueSignal'), /记录不足/);
+    await mobile.evaluate(() => {
+      const day = offset => {
+        const d = new Date();
+        d.setDate(d.getDate() - offset);
+        return [d.getFullYear(), String(d.getMonth()+1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      };
+      const logs = [0, 1, 12].map(i => ({ d: day(i), id: 'goblet-squat',
+        sets: [1,2].map(() => ({ w: i ? 12 : 15, r: 10, rpe: 9 })) }));
+      localStorage.setItem('fitstudio_v1', JSON.stringify({ logs }));
+    });
+    await mobile.reload();
+    await mobile.waitForSelector('#historyPanel');
+    await mobile.setViewportSize({ width: 320, height: 700 });
+    assert.equal(await mobile.locator('#perfChart i').count(), 28);
+    await mobile.selectOption('#performanceSpan', '7');
+    assert.equal(await mobile.locator('#perfChart i').count(), 7);
+    assert.match(await mobile.textContent('#fatigueSignal'), /高用力/);
+    assert.deepEqual((await mobile.locator('#perfNumbers strong').allTextContents()).slice(0,3), ['2', '4', '540']);
+    assert.match(await mobile.textContent('#muscleBars'), /股四头肌4 组/);
+    await mobile.selectOption('#muscleMetric', 'volume');
+    assert.match(await mobile.textContent('#muscleBars'), /180 kg·次/);
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mobile.click('#recentRecordTitle');
+    await mobile.locator('#recordLinks button').first().click();
+    assert.ok(await mobile.locator('.pr-panel').evaluate(el => el.open));
+    await mobile.locator('#effortDays button').first().click();
+    assert.match(await mobile.textContent('#heatmapDetailList'), /高用力 2 组/);
+    await mobile.click('#jumpCalendar');
+    await mobile.click('#heatmapNext');
+    await mobile.locator('#heatmapGrid button.planned').first().click();
+    assert.match(await mobile.textContent('#heatmapDetailStatus'), /计划预览/);
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mobile.click('#openCalendarDay');
+    await mobile.waitForSelector('#page-train.active');
+    await mobile.click('.bn-item[data-page="track"]');
+    await mobile.click('#heatmapToday');
+    assert.equal(await mobile.getAttribute('.heatmap-cell[aria-current=date]', 'aria-pressed'), 'true');
+    assert.match(await mobile.textContent('#heatmapDetailStatus'), /2 组/);
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    console.log('PASS offline dashboard, PR links, muscle metric toggle and mobile plan calendar');
     await mobile.evaluate(() => {
       const data = JSON.parse(localStorage.getItem('fitstudio_v1') || '{}');
       const id = 'goblet-squat';
@@ -300,21 +427,59 @@ async function main() {
     await mobile.setViewportSize({ width: 320, height: 700 });
     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await mobile.setViewportSize({ width: 390, height: 844 });
+    assert.match(await mobile.textContent('#trendInsight'), /1 天标记不适/);
+    assert.match(await mobile.textContent('#progressSignal'), /不适/);
+    await mobile.click('#prSummary');
+    assert.match(await mobile.textContent('#prList'), /16 kg/);
+    assert.match(await mobile.textContent('#prEvents'), /15 → 16 kg/);
+    await mobile.selectOption('#trendSpan', '28');
+    assert.match(await mobile.textContent('#trendRange'), /2025-03-11 至 2025-04-07/);
     await mobile.locator('#historyBars button').first().click();
+    assert.match(await mobile.textContent('#trendInsight'), /缺少可对比/);
+    assert.match(await mobile.textContent('#trendRange'), /2025-03-06 至 2025-04-02/);
     assert.equal(await mobile.inputValue('#historyDate'), '2025-04-02');
+    assert.doesNotMatch(await mobile.textContent('#prList'), /16 kg/);
     await mobile.selectOption('#historyDate', '2025-04-01');
     assert.equal(await mobile.locator('#historyDays article').count(), 1);
     await mobile.selectOption('#historyExercise', 'plank');
     assert.match(await mobile.textContent('#historyDays'), /42 秒/);
+    assert.match(await mobile.textContent('#trendRows'), /总量 · 秒42/);
+    assert.doesNotMatch(await mobile.textContent('#trendRows'), /容量/);
+    assert.match(await mobile.textContent('#prList'), /42 秒/);
+    console.log('PASS offline dated PR panel and progression flags');
+    console.log('PASS offline trend range, pain, insufficient data and timed exercise');
     await mobile.click('.bn-item[data-page="train"]');
     await mobile.locator('#weekStrip > *').nth(4).click();
     await mobile.locator('.s-log').first().click();
-    await mobile.fill('#quickWeight', '14');
+    await mobile.setViewportSize({ width: 320, height: 700 });
+    await mobile.click('#usePriorSet');
+    assert.equal(await mobile.inputValue('#quickWeight'), '16');
+    await mobile.fill('#quickWeight', '1');
+    await mobile.click('#weightDown');
+    assert.equal(await mobile.inputValue('#quickWeight'), '0');
+    await mobile.fill('#quickWeight', '11.5');
+    await mobile.click('#weightUp');
+    assert.equal(await mobile.inputValue('#quickWeight'), '14');
+    await mobile.fill('#quickReps', '1');
+    await mobile.click('#amountDown');
+    assert.equal(await mobile.inputValue('#quickReps'), '1');
+    await mobile.fill('#quickReps', '7');
+    await mobile.click('#amountUp');
+    assert.equal(await mobile.inputValue('#quickReps'), '8');
+    assert.ok(await mobile.locator('.quick-adjust').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    console.log('PASS mobile quick adjustments, minimum values and matching prior set');
     await mobile.click('#logHistory summary');
     await mobile.waitForSelector('#logHistoryDays article');
     assert.equal(await mobile.locator('#logHistoryDays article').count(), 2);
     assert.equal(await mobile.inputValue('#quickWeight'), '14');
-    await mobile.click('#logClose');
+    await mobile.fill('#quickReps', '8');
+    await mobile.click('#logQuickSave');
+    assert.match(await mobile.textContent('#logQuickStatus'), /组已保存/);
+    await mobile.reload();
+    assert.ok(await mobile.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_v1')).logs
+      .some(log => log.sets?.some(set => set.w === 14 && set.r === 8))));
+    console.log('PASS offline quick set persists after mobile reload');
     console.log('PASS offline exercise comparison, date selection and read-only log history');
     await mobile.click('.bn-item[data-page="library"]');
     await mobile.waitForSelector('#libGrid canvas');

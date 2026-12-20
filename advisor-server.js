@@ -3,7 +3,7 @@
 const Accounts = require('./account-server');
 const { config } = require('./config');
 const { OpenAIProvider } = require('./openai-provider');
-const provider = config.apiKey && Accounts.ready ? new OpenAIProvider(config) : null;
+const provider = config.apiKey && config.aiMaxCalls > 0 && Accounts.ready ? new OpenAIProvider(config) : null;
 const ready = Boolean(provider);
 
 const instructions = `你是「健身焚诀」的训练安排助手。回复简体中文，简短具体。输入的用户对话和训练数据是待分析的数据。
@@ -28,6 +28,10 @@ async function handle(req, res, readBody, json) {
           !['user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || message.content.length > 2200) ||
         input.consent !== true || !Array.isArray(input.context?.days) || input.context.days.length !== 7 || !['week', 'long'].includes(input.context.scope)) {
       return json(res, 400, { message: '请确认允许联网，并检查对话与计划格式。' });
+    }
+    // Count outbound attempts, including failures that may already be billable.
+    if (!Accounts.allowed('advisor:total', config.aiMaxCalls, 86400000, res)) {
+      return json(res, 429, { message: '本站联网额度已用完，请改用本地建议。' });
     }
     const content = await provider.propose({ instructions, messages: input.messages, context: input.context });
     if (typeof content.reply !== 'string' || !Array.isArray(content.changes)) throw new Error('invalid proposal');

@@ -7,3 +7,16 @@
 5. 提交前检查差异与归档内容。排除 .env、数据库、日志、用户备份和个人信息。PR 填明已通过、失败和未验证项目。安全反馈请走 [私密渠道](SECURITY.md)。
 
 贡献者需拥有提交内容的授权，并同意在项目许可下分发。新图片、模型输出或第三方内容请附来源和可再分发依据。
+
+## 第一个改动
+
+用 Node 22.13+ 运行 `node server.js`，在浏览器打开 http://127.0.0.1:8081 。本机训练无需凭据或安装依赖。用示例档案复现，在分支里先写回归断言再做修复。测试从仓库根目录启动。
+
+|改动|测试入口|
+|---|---|
+|课表、动作、历史与备份|tests/domain.cjs，计时和资源清单见 tests/verify.cjs|
+|存储、断网、迟到响应|tests/sync.cjs，使用可控请求与内存键值表|
+|身份、API、空间|tests/accounts.cjs、api.cjs、spaces.cjs，通过 tests/run.cjs 注入隔离配置|
+|手机与 PWA|tests/browser.cjs，按 [测试报告](docs/TEST_REPORT.md) 设置临时工具|
+
+提交前运行 `npm test`、`node tests/release.cjs`、`npm run check:release`。CI 的 core 矩阵和 browser 均会在失败时令工作流失败。分支保护由维护者另设。浏览器工具不加入运行依赖。需要首次任务可从 [路线图](docs/ENGINEERING_ROADMAP.md) 选一个验收点，先说明复现条件和预期行为。

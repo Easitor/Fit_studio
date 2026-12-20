@@ -1086,7 +1086,7 @@
   function renderCoach() {
     const box = $('coachList');
     if (!PL) { box.innerHTML = ''; return; }
-    const sug = Coach.suggestions(PL, store, weekIndex(), selDate)
+    const sug = Coach.suggestions(PL, store, weekIndex(), selDate, sessionPlan(selDate).items)
       .filter(s => !injuryActive() || s.kind === 'deload' || s.kind === 'hint');
     if (injuryActive()) sug.unshift({ kind: 'hint', text: '伤病周期间减少抓握训练，暂停加重建议。请逐项确认动作是否适合，必要时改为休息。' });
     $('coachSub').textContent = PL.PHASES[PL.phaseOfWeek(weekIndex())].name + ' · 根据训练记录动态生成';
@@ -1305,19 +1305,20 @@
     c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const logs = store.logs || [];
-    const setsOf = l => (l.sets && l.sets.length) ? l.sets : [{ w: l.w, r: l.r }];
     const now = mondayOf(new Date());
     const weeks = [];
     for (let i = 7; i >= 0; i--) { const ws = addDays(now, -7 * i); weeks.push({ label: `${ws.getMonth() + 1}/${ws.getDate()}`, vol: {}, total: 0 }); }
-    const wIndexOf = ds => { const idx = 7 + Math.floor((mondayOf(fromISO(ds)) - now) / 86400000 / 7); return (idx >= 0 && idx < 8) ? idx : -1; };
+    const wIndexOf = ds => { const idx = 7 + Math.round((mondayOf(fromISO(ds)) - now) / 86400000 / 7); return (idx >= 0 && idx < 8) ? idx : -1; };
     let totalAll = 0; const sessionDays = new Set(); const muscleTotal = {};
     for (const l of logs) {
-      const wi = wIndexOf(l.d); if (wi < 0) continue;
+      const wi = wIndexOf(l.d); if (wi < 0 || l.d > todayISO) continue;
       const ex = EX[l.id]; if (!ex) continue;
-      sessionDays.add(l.d);
-      for (const s of setsOf(l)) {
-        if (!(s.w > 0 && s.r > 0)) continue;
-        const ton = s.w * s.r;
+      const fallback = historyUnit(l.id);
+      for (const s of setsOfRecord(l)) {
+        if (!(s?.r > 0)) continue;
+        sessionDays.add(l.d);
+        const ton = TrainingTools.setVolume(s, fallback);
+        if (!ton) continue;
         weeks[wi].total += ton; totalAll += ton;
         const ms = ex.muscles || ['core'];
         ms.forEach(m => { weeks[wi].vol[m] = (weeks[wi].vol[m] || 0) + ton / ms.length; muscleTotal[m] = (muscleTotal[m] || 0) + ton / ms.length; });
@@ -1335,10 +1336,10 @@
     const COLORS = ['#3ddc84', '#2dd4bf', '#f0c464', '#ef7a82'];
     $('volLegend').innerHTML = top.length
       ? top.map((m, i) => `<span class="vl"><i style="background:${COLORS[i]}"></i>${Fig.MUSCLE_LABEL[m] || m}</span>`).join('')
-      : '<span class="vl">暂无逐组记录 —— 训练后点动作行「记录」录入，这里会显示每周各肌群容量</span>';
+      : '<span class="vl">近八周暂无带负重的次数记录</span>';
     if (!top.length) {
       ctx.fillStyle = '#5d6b7e'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('记录训练后显示每周各肌群容量（吨）', W / 2, H / 2);
+      ctx.fillText('按重量与次数统计每周容量（吨）', W / 2, H / 2);
       return;
     }
     const maxV = Math.max(...weeks.map(w => Math.max(...top.map(m => w.vol[m] || 0))), 1);
@@ -1537,6 +1538,23 @@
     target.oninput();
   }
   $('quickWeight').oninput = updateLogPlateTarget;
+  function adjustQuick(field, delta) {
+    if (!canWriteLog()) return;
+    const input = $(field);
+    if (field === 'quickReps' && $('workClock').clock?.from != null) {
+      $('logQuickStatus').textContent = '请先暂停动作计时。';
+      return;
+    }
+    const value = input.valueAsNumber;
+    if (!Number.isFinite(value)) { input.focus(); return; }
+    input.value = Math.max(Number(input.min), Number((value + delta).toFixed(6)));
+    if (field === 'quickWeight') updateLogPlateTarget();
+    $('logQuickStatus').textContent = '待记录 · ' + input.value + (field === 'quickWeight' ? ' kg' : ' ' + $('quickRepLabel').textContent);
+  }
+  $('weightDown').onclick = () => adjustQuick('quickWeight', -2.5);
+  $('weightUp').onclick = () => adjustQuick('quickWeight', 2.5);
+  $('amountDown').onclick = () => adjustQuick('quickReps', -1);
+  $('amountUp').onclick = () => adjustQuick('quickReps', 1);
   function renderQuickLog() {
     const { id, date } = logContext;
     const rx = dayRx(id, date), unit = setUnit(rx);
@@ -1544,11 +1562,25 @@
     const prior = setsOfRecord(previousLog(id, date));
     const last = sets[sets.length - 1];
     const priorSet = prior[Math.min(sets.length, prior.length - 1)];
-    const preset = last || priorSet;
+    const preset = [last, priorSet].find(set => set && (!set.unit || set.unit === unit));
     $('logSetTitle').textContent = `第 ${sets.length + 1} 组`;
     $('logSetProgress').textContent = `已记 ${sets.length} / ${rx.s} 组`;
     $('logTarget').textContent = `计划 ${rx.s} 组 × ${rx.r}${unit === '次' ? ' 次' : ''} · ${weightText(EX[id], rx)}`;
     $('quickRepLabel').textContent = unit === '次' ? '次数' : unit;
+    $('amountDown').textContent = '−1 ' + unit;
+    $('amountUp').textContent = '+1 ' + unit;
+    const reuse = $('usePriorSet'), same = prior[sets.length];
+    reuse.hidden = !same || same.r <= 0 || (same.unit && same.unit !== unit) || unit === '秒';
+    if (!reuse.hidden) {
+      reuse.textContent = '沿用上次第 ' + (sets.length + 1) + ' 组 · ' + setText(same, unit);
+      reuse.onclick = () => {
+        if (!canWriteLog()) return;
+        $('quickWeight').value = same.w ?? 0;
+        $('quickReps').value = same.r;
+        updateLogPlateTarget();
+        $('logQuickStatus').textContent = '已填入上次重量和完成量，请确认后记组。';
+      };
+    }
     $('quickWeight').value = preset?.w ?? presetWeight(id, rx);
     updateLogPlateTarget();
     $('quickReps').value = preset?.r ?? (String(rx.r).match(/^\d+/)?.[0] || '');
@@ -2205,7 +2237,120 @@
     { k: 'bench', label: '哑铃卧推 5RM (kg/手)' },
     { k: 'bw', label: '体重 (kg)' }
   ];
+  function historyUnit(id) {
+    return PL && Object.hasOwn(EX, id) ? setUnit(EX[id].prepRx || getRx(id)) : '';
+  }
+  const metricNumber = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
+  function renderDashboard(history) {
+    const span = Number($('performanceSpan').value);
+    const report = TrainingTools.dashboard(history, EX, historyUnit, todayISO, span);
+    const { series, sets, volume, previousSets, days, fatigue, events } = report;
+    const start = series[0].date;
+    const change = sets - previousSets;
+    $('perfRange').textContent = start + ' 至 ' + todayISO + ' · ' + (!previousSets ? '上期无记录' :
+      !change ? '组数与上期持平' : '比上期' + (change > 0 ? '多 ' : '少 ') + Math.abs(change) + ' 组');
+    $('perfNumbers').replaceChildren(...[['训练日', days], ['正式组', sets], ['容量 kg·次', metricNumber(volume)], ['突破项', events.length]]
+      .map(([label, value]) => {
+        const card = document.createElement('div'), number = document.createElement('strong');
+        number.textContent = value;
+        card.append(number, label);
+        return card;
+      }));
+    const maximum = Math.max(...series.map(day => day.sets));
+    const chart = $('perfChart');
+    chart.setAttribute('aria-label', '每日正式组数。' + (sets ? series.filter(d => d.sets).map(d => d.date + ' ' + d.sets + ' 组').join('，') : '暂无记录'));
+    chart.replaceChildren(...series.map(day => {
+      const bar = document.createElement('i');
+      bar.title = day.date + ' · ' + day.sets + ' 组';
+      bar.style.height = day.sets ? Math.max(5, day.sets / maximum * 100) + '%' : '3px';
+      if (day.sets) bar.className = day.sets === maximum ? 'peak' : 'active';
+      return bar;
+    }));
+    $('perfStart').textContent = start.slice(5);
+    $('perfPeak').textContent = maximum ? '单日最高 ' + maximum + ' 组' : '记录第一组后显示';
+    $('perfEnd').textContent = '今天';
+    const { signal, recent, mean, previousMean } = fatigue;
+    const [heading, message] = {
+      pain: ['有不适标记', '近 7 天有 ' + recent.pain.size + ' 天标记不适。请先查看日历中的记录与备注。'],
+      sparse: ['记录不足', '在记组时填写 RPE，便于比较不同训练日的用力程度。'],
+      high: ['高用力组较多', '至少一半评分达到 RPE 9。回看这些组的完成质量和休息记录。'],
+      rising: ['主观用力上升', '相比前 7 天，平均 RPE 上升至少 1，正式组数没有减少。'],
+      steady: ['未触发用力提示', '记录仅反映已填写的训练感受，无法判断身体是否已恢复。']
+    }[signal];
+    $('fatigueSignal').textContent = heading;
+    $('fatigueSignal').dataset.state = signal;
+    $('fatigueFacts').textContent = 'RPE 已填 ' + recent.rated + '/' + recent.sets + ' 组 · 高用力 ' + recent.high +
+      ' 组 · 平均 ' + (mean?.toFixed(1) || '—') + ' · 前期 ' + (previousMean?.toFixed(1) || '—');
+    $('fatigueAdvice').textContent = message;
+    $('effortDays').replaceChildren(...fatigue.flags.map(flag => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'coach-act';
+      button.textContent = [flag.date.slice(5), flag.pain ? '不适' : '', flag.high ? '高用力 ' + flag.high + ' 组' : ''].filter(Boolean).join(' · ') + ' ›';
+      button.onclick = () => {
+        heatmapMonthStart = flag.date.slice(0, 7) + '-01';
+        heatmapDate = flag.date;
+        renderTrainingHeatmap();
+        $('heatmapDetailDate').focus();
+      };
+      return button;
+    }));
+    function drawMuscles() {
+      const field = $('muscleMetric').value;
+      const rows = report.muscles.filter(m => m[field] > 0).sort((a,b) => b[field] - a[field]);
+      const box = $('muscleBars');
+      box.replaceChildren(...rows.map(m => {
+        const row = document.createElement('div'), label = document.createElement('span');
+        const bar = document.createElement('progress'), amount = document.createElement('b');
+        label.textContent = Fig.MUSCLE_LABEL[m.group] || '未分类';
+        bar.setAttribute('aria-label', label.textContent);
+        bar.max = rows[0][field];
+        bar.value = m[field];
+        amount.textContent = metricNumber(m[field]) + (field === 'sets' ? ' 组' : ' kg·次');
+        row.append(label, bar, amount);
+        return row;
+      }));
+      if (!rows.length) box.textContent = field === 'sets' ? '尚无正式组' : '暂无带负重的次数记录';
+      $('muscleNote').textContent = field === 'sets' ? '每个参与肌群各记 1 组，不能相加当作总组数。' :
+        '重量 × 次数按动作标注的肌群均分。单侧不翻倍，计时与距离不折算。';
+    }
+    $('muscleMetric').onchange = drawMuscles;
+    drawMuscles();
+    $('recentRecordTitle').textContent = '近期突破 · ' + events.length + ' 项';
+    const links = $('recordLinks');
+    links.replaceChildren(...events.slice(0, 10).map(event => {
+      const button = document.createElement('button');
+      button.className = 'coach-act';
+      button.type = 'button';
+      button.textContent = event.date.slice(5) + ' · ' + (EX[event.id]?.name || event.id) + ' · ' + event.label +
+        ' ' + event.before + ' → ' + event.value + ' ' + event.unit;
+      button.onclick = () => {
+        const choice = $('historyExercise');
+        choice.value = event.id;
+        choice.onchange();
+        $('historyDate').value = event.date;
+        $('historyDate').onchange();
+        $('prSummary').parentElement.open = true;
+        $('prSummary').focus();
+      };
+      return button;
+    }));
+    if (!events.length) links.textContent = '首次成绩建立基线，突破后可在这里查看。';
+    $('performanceSpan').onchange = () => renderDashboard(history);
+  }
+  $('jumpCalendar').onclick = () => $('trainingHeatmapTitle').focus();
   const currentHeatmapMonth = todayISO.slice(0, 7) + '-01';
+  const lastCalendarMonth = iso(addDays(fromISO(todayISO), 84)).slice(0, 7) + '-01';
+  $('heatmapToday').onclick = () => {
+    heatmapMonthStart = currentHeatmapMonth;
+    heatmapDate = todayISO;
+    renderTrainingHeatmap();
+  };
+  $('openCalendarDay').onclick = () => {
+    selectTrainingDate(heatmapDate);
+    goPage('train');
+    $('weekStrip').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  };
   let heatmapMonthStart = currentHeatmapMonth;
   let heatmapDate = '';
   let heatmapProfile = '';
@@ -2213,7 +2358,7 @@
     const month = fromISO(heatmapMonthStart);
     month.setMonth(month.getMonth() + direction);
     const next = iso(month);
-    if (next > currentHeatmapMonth) return;
+    if (next > lastCalendarMonth) return;
     heatmapMonthStart = next;
     heatmapDate = '';
     renderTrainingHeatmap();
@@ -2224,15 +2369,23 @@
   function showHeatmapDay(date, day) {
     heatmapDate = date;
     $('heatmapDetailDate').textContent = trainingDate(date);
-    $('heatmapDetailStatus').textContent = day.sets ? `${day.sets} 组正式训练` :
+    $('calendarPlan').textContent = PL ? '当前课表 · ' + sessionOf(date).title : '尚未生成课表';
+    $('openCalendarDay').hidden = !PL;
+    $('heatmapDetailStatus').textContent = date > todayISO ? '计划预览' : day.sets ? `${day.sets} 组正式训练` :
       day.level ? '已记录活动' : '这天没有训练记录';
     const lines = [];
     const exerciseName = id => EX[id]?.name || id;
     if (day.completed) lines.push('已标记当日训练完成');
     for (const [id, count] of day.exercises) {
-      const times = store.logs.filter(rec => rec.d === date && rec.id === id)
-        .flatMap(setsOfRecord).filter(set => set.unit === '秒').map(set => set.r);
-      lines.push(`${exerciseName(id)} · ${count ? count + ' 组' : '已打卡'}` + (times.length ? ' · '+times.join(' / ')+' 秒' : ''));
+      const sets = store.logs.filter(rec => rec.d === date && rec.id === id).flatMap(setsOfRecord);
+      const times = sets.filter(set => set?.unit === '秒').map(set => set.r);
+      const hard = sets.filter(set => set?.r > 0 && set.rpe >= 9 && set.rpe <= 10).length;
+      lines.push(`${exerciseName(id)} · ${count ? count + ' 组' : '已打卡'}` + (times.length ? ' · '+times.join(' / ')+' 秒' : '') + (hard ? ' · 高用力 ' + hard + ' 组' : ''));
+    }
+    const discomfort = store.logs.filter(l => l.d === date && l.pain).map(l => exerciseName(l.id));
+    if (discomfort.length) lines.push('标记不适 · ' + [...new Set(discomfort)].join('、'));
+    for (const [id, note] of Object.entries(store.sessionNotes[date] || {})) {
+      if (typeof note === 'string' && note) lines.push(exerciseName(id) + ' · ' + note);
     }
     for (const lift of day.lifts) lines.push(`主项 · ${exerciseName(lift.id)} · ${lift.w} kg × ${lift.r} 次`);
     if (day.practice) lines.push('篮球队训');
@@ -2261,22 +2414,20 @@
     const first = fromISO(heatmapMonthStart);
     const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const offset = (first.getDay() + 6) % 7;
-    const weeks = Math.ceil((offset + length) / 7);
     const dates = Array.from({ length }, (_, index) => iso(addDays(first, index)));
     const recordedDates = dates.filter(date => date <= todayISO);
-    const days = TrainingTools.summarizeTrainingDays(recordedDates, store, setsOfRecord);
+    const days = TrainingTools.summarizeTrainingDays(dates, store, setsOfRecord);
     const active = recordedDates.filter(date => days.get(date).level > 0);
-    const totalSets = [...days.values()].reduce((sum, day) => sum + day.sets, 0);
+    const totalSets = recordedDates.reduce((sum, date) => sum + days.get(date).sets, 0);
     const selected = days.has(heatmapDate) ? heatmapDate :
-      active.at(-1) || (days.has(todayISO) ? todayISO : recordedDates[0]);
+      (days.has(todayISO) ? todayISO : active.at(-1) || dates[0]);
     $('heatmapMonth').textContent = `${first.getFullYear()} 年 ${first.getMonth() + 1} 月`;
     $('heatmapSummary').textContent = `${active.length} 天有训练记录 · ${totalSets} 组正式训练`;
-    $('heatmapNext').disabled = heatmapMonthStart === currentHeatmapMonth;
+    $('heatmapNext').disabled = heatmapMonthStart === lastCalendarMonth;
 
     const grid = $('heatmapGrid');
     const focusedDate = grid.contains(document.activeElement) ? document.activeElement.dataset.date : '';
     const fragment = document.createDocumentFragment();
-    grid.style.setProperty('--heatmap-weeks', weeks);
     function label(text, col, row) {
       const element = document.createElement('span');
       element.className = 'heatmap-axis';
@@ -2286,12 +2437,7 @@
       element.setAttribute('aria-hidden', 'true');
       fragment.append(element);
     }
-    for (let week = 0; week < weeks; week++) {
-      const firstDay = Math.max(1, week * 7 - offset + 1);
-      const lastDay = Math.min(length, (week + 1) * 7 - offset);
-      label(`${firstDay}–${lastDay}`, week + 2, 1);
-    }
-    for (let i = 0; i < 7; i++) label(WEEKDAYS[(i + 1) % 7], 1, i + 2);
+    for (let i = 0; i < 7; i++) label(WEEKDAYS[(i + 1) % 7], i + 1, 1);
 
     let selectedCell = null, focusedCell = null;
     dates.forEach((date, index) => {
@@ -2299,15 +2445,17 @@
       const cell = document.createElement('button');
       const day = days.get(date);
       const dateLabel = trainingDate(date);
-      const description = !day ? '未来日期' : day.sets ? `${day.sets} 组正式训练` : day.level ? '有训练记录' : '无记录';
+      const planned = PL && sessionOf(date);
+      const description = date > todayISO ? '计划预览' : day.sets ? `${day.sets} 组正式训练` : day.level ? '有训练记录' : '无记录';
       cell.type = 'button';
       cell.className = 'heatmap-cell';
       cell.textContent = index + 1;
       cell.dataset.date = date;
       cell.dataset.level = day?.level || 0;
-      cell.style.gridColumn = Math.floor(slot / 7) + 2;
-      cell.style.gridRow = slot % 7 + 2;
-      cell.title = dateLabel + ' · ' + description;
+      cell.style.gridColumn = slot % 7 + 1;
+      cell.style.gridRow = Math.floor(slot / 7) + 2;
+      if (planned?.gym || planned?.ex?.length) cell.classList.add('planned');
+      cell.title = dateLabel + ' · ' + description + (planned ? ' · ' + planned.title : '');
       cell.setAttribute('aria-label', cell.title);
       cell.disabled = !day;
       if (date === todayISO) cell.setAttribute('aria-current', 'date');
@@ -2374,8 +2522,71 @@
     showHistoryDays($('logHistoryDays'), id, days.slice(0, 2));
   };
 
+  function renderTrend(days, end, id) {
+    const span = Number($('trendSpan').value);
+    const selected = days.filter(day => day.date <= end);
+    const rx = PL && Object.hasOwn(EX, id) ? dayRx(id, end) : null;
+    const unit = rx ? setUnit(rx) : '';
+    const progress = Coach.progression(selected, rx, unit, injuryActive());
+    $('progressSignal').textContent = progress.text;
+    $('progressTarget').textContent = rx ? '按当前目标对照 · ' + rx.s + ' 组 × ' + rx.r : '当前动作暂无处方';
+    const { records, events } = TrainingTools.personalRecords(selected, end, unit);
+    const list = $('prList');
+    list.replaceChildren();
+    for (const row of records) {
+      const li = document.createElement('li');
+      const label = document.createElement('span'), value = document.createElement('strong');
+      label.textContent = row.label;
+      value.textContent = row.value + ' ' + row.unit;
+      const stamp = document.createElement('small');
+      stamp.textContent = row.date + (row.before == null ? ' · 首次记录' : ' · 原 ' + row.before + ' ' + row.unit);
+      li.append(label, value, stamp);
+      list.append(li);
+    }
+    const broken = events.filter(event => event.date === end);
+    $('prSummary').textContent = '个人最佳 PR · ' + (broken.length ? '当日刷新 ' + broken.length + ' 项' :
+      records.length ? '截至 ' + end : '暂无有效记录');
+    $('prEvents').replaceChildren(...events.slice(0, 10).map(row => {
+      const li = document.createElement('li');
+      li.textContent = row.date + ' · ' + row.label + ' · ' + row.before + ' → ' + row.value + ' ' + row.unit;
+      return li;
+    }));
+    $('prEventsTitle').hidden = !events.length;
+    const fallback = PL && Object.hasOwn(EX, id) ? setUnit(EX[id].prepRx || getRx(id)) : '';
+    const { current: a, previous: b, start, previousStart, previousEnd } =
+      TrainingTools.exerciseTrend(days, end, span, fallback);
+    $('trendRange').textContent = '本期 ' + start + ' 至 ' + end + ' · 上期 ' + previousStart + ' 至 ' + previousEnd;
+    const body = $('trendRows');
+    body.replaceChildren();
+    function row(label, now, before) {
+      const tr = body.insertRow();
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = label;
+      tr.append(heading);
+      for (const value of [now, before]) {
+        tr.insertCell().textContent = Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '—';
+      }
+    }
+    row('训练天数', a.days, b.days);
+    row('正式组', a.sets, b.sets);
+    if (a.peak || b.peak) row('最大重量 kg', a.peak || null, b.peak || null);
+    for (const unit of new Set([...a.amounts.keys(), ...b.amounts.keys()])) {
+      row('总量 · ' + unit, a.amounts.get(unit), b.amounts.get(unit));
+      if (a.volume.has(unit) || b.volume.has(unit)) row('容量 kg·' + unit, a.volume.get(unit), b.volume.get(unit));
+    }
+    const delta = a.sets - b.sets;
+    const change = delta === 0 ? '组数与上期持平' : '比上期' + (delta > 0 ? '多 ' : '少 ') + Math.abs(delta) + ' 组';
+    $('trendInsight').textContent = a.painDays ? '本期有 ' + a.painDays + ' 天标记不适，请先回看当日记录和备注。'
+      : !a.days || !b.days ? '缺少可对比的训练记录，暂不判断变化。'
+      : change + (a.days === b.days ? '，训练天数相同。可对照各组的重量和 RPE。'
+        : '，训练天数也有变化。平均每次训练日 ' + (a.sets / a.days).toFixed(1) + ' 组，上期 ' + (b.sets / b.days).toFixed(1) + ' 组。');
+    $('trendNote').textContent = '仅统计该动作已记录的正式组。容量按重量 × 次数累加，单侧不翻倍。— 表示无对应数据。';
+  }
+
   function renderExerciseHistory() {
     const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
+    renderDashboard(history);
     const choice = $('historyExercise'), date = $('historyDate');
     const sameProfile = choice.dataset.profile === profiles.active;
     const selected = sameProfile ? choice.value : '';
@@ -2393,7 +2604,9 @@
       const bars = $('historyBars');
       bars.replaceChildren();
       $('historyDays').replaceChildren();
+      $('trendSpan').onchange = null;
       if (!days.length) return;
+      $('trendSpan').onchange = () => renderTrend(days, date.value, choice.value);
       const recent = days.slice(0, 6).reverse();
       const max = Math.max(1, ...recent.map(day => day.sets.length));
       $('historySummary').textContent = '共 ' + days.length + ' 天 · 近 ' + recent.length + ' 个训练日的正式组数';
@@ -2410,6 +2623,7 @@
       }
       date.onchange = () => {
         for (const button of bars.children) button.setAttribute('aria-pressed', String(button.value === date.value));
+        $('trendSpan').onchange();
         const index = date.selectedIndex;
         showHistoryDays($('historyDays'), choice.value, days.slice(index, index + 2));
       };
@@ -2434,16 +2648,21 @@
       store.bw = store.bw.filter(x => x.d !== todayISO);
       store.bw.push({ d: todayISO, v });
       store.bw.sort((a, b) => a.d < b.d ? -1 : 1);
-      save(); $('bwInput').value = ''; drawBW(); updateSideWeight();
-      toast('体重已记录');
+      const saved = save();
+      $('bwInput').value = ''; drawBW(); updateSideWeight();
+      if (saved) toast('体重已记录');
     };
     $('liftAdd').onclick = () => {
       if (guard()) return;
-      const w = parseFloat($('liftWeight').value), r = parseInt($('liftReps').value);
-      if (!w || !r) { toast('请填写重量和次数'); return; }
-      store.lifts.unshift({ d: todayISO, id: $('liftSelect').value, w, r });
-      save(); $('liftWeight').value = ''; $('liftReps').value = ''; renderLifts();
-      toast('力量记录已保存');
+      const id = $('liftSelect').value;
+      const w = $('liftWeight').valueAsNumber, r = $('liftReps').valueAsNumber;
+      if (!id) return toast('请先选择主项动作');
+      if (!Number.isFinite(w) || w <= 0) { toast('重量需大于 0 kg'); $('liftWeight').focus(); return; }
+      if (!Number.isSafeInteger(r) || r < 1) { toast('次数需为正整数'); $('liftReps').focus(); return; }
+      store.lifts.unshift({ d: todayISO, id, w, r });
+      const saved = save();
+      $('liftWeight').value = ''; $('liftReps').value = ''; renderLifts();
+      if (saved) toast('力量记录已保存');
     };
     renderTestsTable();
     renderLifts(); drawBW(); drawVolume();
@@ -2515,8 +2734,9 @@
   }
   function renderLifts() {
     const box = $('liftLog');
+    const best = TrainingTools.liftRecords(store.lifts);
     box.innerHTML = store.lifts.slice(0, 30).map((x, i) =>
-      `<div class="lift-row"><span>${escapeHtml(x.d)}</span><b>${escapeHtml(EX[x.id] ? EX[x.id].name : x.id)}</b><span>${escapeHtml(x.w)}kg × ${escapeHtml(x.r)}</span><button class="del" data-i="${i}">删除</button></div>`).join('') || '<div class="lift-row"><span>暂无记录</span></div>';
+      `<div class="lift-row"><span>${escapeHtml(x.d)}</span><b>${escapeHtml(EX[x.id] ? EX[x.id].name : x.id)}</b><span>${escapeHtml(x.w)}kg × ${escapeHtml(x.r)}${best.has(x) ? ' <strong class="lift-pr" title="同动作、同次数的最高重量">PR</strong>' : ''}</span><button class="del" data-i="${i}">删除</button></div>`).join('') || '<div class="lift-row"><span>暂无记录</span></div>';
     box.querySelectorAll('.del').forEach(b => b.onclick = () => {
       if (guard()) return;
       const i = +b.dataset.i;
@@ -2588,7 +2808,7 @@
         <h3>加重规则：RPE 驱动的双重渐进</h3>
         <ol class="rules">
           <li>主项重量按 1RM 百分比给出起始值，<b>实际以 RPE 为准</b>：目标次数做完还能再做 2 次就对了。</li>
-          <li>所有组达到次数上限且 RPE ≤7 → 下次 +2.5kg（杠铃）/ +2kg（哑铃），回到次数下限重新爬。</li>
+          <li>连续两次按目标组数在同一重量完成，每组达到次数上限且 RPE ≤7，才提示考虑加重，回到次数下限重新爬。</li>
           <li>RPE ≥9.5 或次数倒退 → 重量回调 5%，检查睡眠和热量。</li>
           <li>第 4、8 周自动减量（组数−1、RPE−2）；第 12 周测试主项 1RM/5RM。</li>
           <li>练后点动作行「记录」录入重量/次数/RPE，<b>教练建议卡会自动给出加重/减量/换动作方案</b>，一键采纳。</li>
@@ -2793,6 +3013,24 @@
     $('accountForm').hidden = signedIn && !showAccountForm;
     $('accountActions').hidden = !signedIn;
     $('accountSecurity').hidden = !signedIn;
+    $('syncRecovery').hidden = !Account.hasRecovery;
+    const conflicts = Account.conflicts;
+    $('syncConflict').hidden = !signedIn || !conflicts;
+    if (signedIn && conflicts) {
+      const label = { fitstudio_v1: '主档案', fitstudio_profiles: '档案列表', logs: '正式组', bw: '体重',
+        v: '数值', w: '重量', r: '完成量', sessionNotes: '当日备注', exerciseNotes: '动作备注', planData: '计划' };
+      const value = x => x === undefined ? '已删除' : typeof x === 'string' ? x : JSON.stringify(x);
+      $('conflictRows').replaceChildren(...conflicts.map(({ path, local, remote }) => {
+        const li = document.createElement('li');
+        li.textContent = path.map(k => Object.hasOwn(label, k) ? label[k] : k.replace(/#0$/, '')).join(' › ');
+        for (const [name, data] of [['本机', local], ['云端', remote]]) {
+          const line = document.createElement('p');
+          line.textContent = name + ' · ' + value(data);
+          li.append(line);
+        }
+        return li;
+      }));
+    } else $('conflictRows').replaceChildren();
     $('accountResetPanel').hidden = (signedIn && !showAccountForm) || !Account.features.accounts;
     if ($('accountForm').dataset.working) return;
     accountStatus.textContent = signedIn ? [Account.user.email, Account.status].filter(Boolean).join(' · ') :
@@ -2824,6 +3062,23 @@
     $('accountPassword').focus();
   };
   $('accountSync').onclick = () => Account.sync().catch(() => {});
+  for (const [id, action] of [['preferLocal','local'], ['preferCloud','cloud'], ['undoConflict','undo']]) {
+    $(id).onclick = async () => {
+      if (pendingStores.size) { quotaToast(); return; }
+      if (action === 'undo' && !confirm('改用备用合并结果并同步到其他设备？')) return;
+      $(id).disabled = true;
+      try { await Account.sync(action); }
+      catch (error) { toast(error.message); }
+      finally { $(id).disabled = false; }
+    };
+  }
+  $('exportConflict').onclick = () => {
+    try { download('fitstudio-conflict-backup.json', Account.recoveryBackup()); }
+    catch (error) { toast(error.message); }
+  };
+  $('clearConflict').onclick = () => {
+    if (confirm('清除此浏览器中的备用合并结果？当前训练数据不变。')) Account.clearRecovery();
+  };
   $('accountLogout').onclick = () => Account.logout().catch(error => {
     accountStatus.textContent = '退出前同步失败。请先重新登录同步，或导出本机备份。' + error.message;
   });
@@ -3012,6 +3267,9 @@
     updateWorkClocks();
     if (timerProfile && timerProfile !== profiles.active) stopTimer();
   }
+  function leaveSpace() {
+    if (confirm('退出同步空间？本机只读伙伴缓存将移除，个人训练记录和云端数据保留。')) Sync.leave();
+  }
   function renderSyncPage() {
     const banner = $('roBanner');
     if (isRo()) {
@@ -3027,6 +3285,12 @@
       } else hint.style.display = 'none';
     }
     const box = $('syncStatus');
+    if (Sync.cfg && !Sync.available()) {
+      box.innerHTML = '<p role="status">伙伴同步暂停，本机仍可记录。恢复联网后会重新连接。</p>' +
+        '<button class="btn ghost" id="btnLeaveSpace">退出空间</button>';
+      $('btnLeaveSpace').onclick = leaveSpace;
+      return;
+    }
     if (!Sync.available()) {
       const msg = Sync.probe === 'pending' ? '正在检测云同步服务…'
         : Sync.probe === 'nocloud' ? '云同步服务未就绪，请稍后重试或联系管理员。'
@@ -3060,9 +3324,7 @@
       try { await Sync.pull(true); await Sync.pushOwn(); reloadFromStorage(); renderAll(); toast('同步完成'); }
       catch (e) { toast('同步失败：' + e.message); }
     };
-    $('btnLeaveSpace').onclick = () => {
-      if (confirm('退出同步空间？云档案将从本机移除（云端数据不受影响）。')) Sync.leave();
-    };
+    $('btnLeaveSpace').onclick = leaveSpace;
   }
   $('btnCreateSpace').onclick = async () => {
     const nick = $('syncNick').value.trim();
@@ -3180,7 +3442,8 @@
     if (!bak || bak.app !== 'fit-studio' || !bak.profiles || !Array.isArray(bak.profiles.list) || !bak.data || typeof bak.data !== 'object') {
       toast('不是 Fit Studio 备份文件，未导入'); return;
     }
-    if (!Backup.valid(bak)) { toast('档案或记录格式有误，未导入'); return; }
+    const issue = Backup.backupIssue(bak);
+    if (issue) { toast(issue + ' 格式有误，未导入'); return; }
     bak.profiles.list = bak.profiles.list.filter(Backup.validProfile);
     const merge = bak.scope === 'profile' || bak.scope === 'merge';
     const ids = Object.keys(bak.data).filter(id => bak.profiles.list.find(p => p.id === id));
@@ -3191,7 +3454,10 @@
       ? `合并导入：${ids.length} 个档案 · ${nLogs} 条训练记录。\n只覆盖同 ID 档案的数据，其余档案保留；导入前自动留快照，可一键撤销。继续？`
       : `导入备份：${ids.length} 个档案 · ${nLogs} 条训练记录。\n将覆盖本机档案列表与同名档案数据；导入前自动留快照，可一键撤销。继续？`;
     if (!confirm(msg)) return;
-    try { localStorage.setItem(PREIMPORT, JSON.stringify(collectBackup())); }
+    const snapshot = collectBackup();
+    const problem = Backup.backupIssue(snapshot);
+    if (problem) { toast('无法建立可还原快照 · ' + problem + '，请先导出检查'); return; }
+    try { localStorage.setItem(PREIMPORT, JSON.stringify(snapshot)); }
     catch { toast('没有足够空间保存还原快照，已取消导入'); return; }
     const next = merge ? { ...profiles, list: [...profiles.list] } : bak.profiles;
     if (merge) {
@@ -3211,7 +3477,7 @@
     reloadFromStorage(); renderAll(); goPage('track'); renderBackupCard();
     toast('导入完成，原数据已留快照', '撤销导入', () => {
       const snap = parseObj(readRaw(PREIMPORT));
-      if (!snap) { toast('快照不存在，无法撤销'); return; }
+      if (!Backup.valid(snap)) { toast('快照缺失或损坏，未覆盖当前档案'); return; }
       const curIds = profiles.list.map(p => p.id);
       const restore = Object.entries(snap.data).map(([id, value]) => [dataKey(id), JSON.stringify(value)]);
       restore.push([PKEY, JSON.stringify(snap.profiles)]);
@@ -3230,6 +3496,7 @@
     const msgs = [];
     if (!navigator.onLine) msgs.push('📴 离线中：训练与记录照常保存在本机' + (Account.user || Sync.available() ? '，联网后自动同步' : ''));
     if (storageProblem) msgs.push('⚠ 存储写入失败：请导出备份或清理旧记录');
+    if (Account.conflicts) msgs.push('同步暂停 · 请到「账号与同步」核对两端记录');
     if (recoverNotice) msgs.push('🛟 ' + recoverNotice);
     if (!msgs.length) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
     bar.innerHTML = msgs.map(m => `<span>${escapeHtml(m)}</span>`).join('') + '<button class="status-close" id="statusClose" title="收起">✕</button>';
@@ -3242,9 +3509,10 @@
   /* ---------- 跨标签页：别的标签改了数据，本页跟随，避免旧内存覆盖新数据 ---------- */
   window.addEventListener('storage', e => {
     if (!e.key) return;
-    if (e.key === PKEY || (e.key === dataKey(profiles.active) && e.newValue && e.newValue !== JSON.stringify(store))) {
+    const registry = localStorage.matches(e.key, PKEY);
+    if (registry || (localStorage.matches(e.key, dataKey(profiles.active)) && e.newValue && e.newValue !== JSON.stringify(store))) {
       reloadFromStorage(); renderAll(); renderBackupCard();
-      if (e.key !== PKEY) toast('其他标签页更新了数据，本页已同步');
+      if (!registry) toast('其他标签页更新了数据，本页已同步');
     }
   });
 
@@ -3316,12 +3584,18 @@
     }
   }
   if (!Account.features.staticSite && !Account.user) Sync.init(type => {
+    if (type === 'probe') { renderSyncPage(); return; }
     reloadFromStorage();
     renderAll();
     if (type === 'update' && isRo()) toast('☁ ' + (activeProfile().owner || '对方') + ' 的记录已更新');
     if (type === 'left') toast('已退出同步空间');
   });
+  let hadConflicts = false;
   Account.init(type => {
+    if (hadConflicts !== !!Account.conflicts) {
+      hadConflicts = !!Account.conflicts;
+      renderStatus();
+    }
     if (type === 'data') { reloadFromStorage(); renderAll(); }
     else { renderAccount(); renderAdvisor(); renderSyncPage(); }
   });

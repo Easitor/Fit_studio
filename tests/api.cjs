@@ -22,6 +22,7 @@ module.exports = async origin => {
       method, headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify(value)
     });
     assert.equal(res.status, status, path + ' returned ' + res.status);
+    if (status === 429) assert.ok(Number(res.headers.get('retry-after')) > 0);
     assert.equal(res.headers.get('cache-control'), 'no-store');
     if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
     return res.json();
@@ -46,14 +47,25 @@ module.exports = async origin => {
     await request('account/login', 'POST', { ...credentials, password: randomUUID() }, 401);
     const login = await request('account/login', 'POST', credentials, 200);
     assert.equal(login.id, user.id);
-    const record = { accountId: user.id, revision: 0, document: { fitstudio_v1: { logs: [{ r: 9 }] } } };
+    const record = { accountId: user.id, revision: 0, document: { fitstudio_v1: { logs: [{ d: '2026-02-01', id: 'bb-row', r: 9 }] } } };
     await request('account/data', 'PUT', { ...record, revision: -1 }, 400);
+    await request('account/data', 'PUT', { ...record, document: { fitstudio_v1: { logs: [{ r: 9 }] } } }, 400);
+    await request('account/data', 'PUT', { ...record, document: { fitstudio_v1: { planData: {} } } }, 400);
     await request('account/data', 'PUT', record, 200);
     await request('account/data', 'PUT', record, 409);
     const synced = await request('account/data', 'GET', undefined, 200);
     assert.deepEqual(synced.document, record.document);
     assert.equal(synced.revision, 1);
     console.log('PASS ping, registration, login/logout, validation, SQLite sync and stale revision');
+
+    const first = cookie;
+    await request('account/register', 'POST', { ...credentials, email: 'other@example.invalid' }, 200);
+    const other = cookie;
+    assert.deepEqual((await request('account/data', 'GET', undefined, 200)).document, {});
+    await request('account/data', 'PUT', record, 401);
+    cookie = first;
+    assert.deepEqual(await request('account/data', 'GET', undefined, 200), synced);
+    console.log('PASS two-account read isolation and rejection of mismatched writes');
 
     const input = { messages: [{ role: 'user', content: '调整周计划' }],
       context: { days: Array.from({ length: 7 }, () => ({})), scope: 'week' } };
@@ -65,6 +77,17 @@ module.exports = async origin => {
     const empty = await request('plan-advisor', 'POST', { ...input, consent: true }, 502);
     assert.match(empty.message, /暂时不可用/);
     assert.equal(calls, 2);
+    cookie = other;
+    const limited = await request('plan-advisor', 'POST', { ...input, consent: true }, 429);
+    assert.match(limited.message, /本地建议/);
+    assert.equal(calls, 2);
+    const { loadConfig } = require('../config');
+    assert.equal(loadConfig({}).aiMaxCalls, 100);
+    assert.equal(loadConfig({ FIT_AI_MAX_CALLS_24H: '0' }).aiMaxCalls, 0);
+    for (const value of ['-1', '1.5', '', 'Infinity', '9007199254740992']) {
+      assert.throws(() => loadConfig({ FIT_AI_MAX_CALLS_24H: value }), /FIT_AI_MAX_CALLS/);
+    }
+    console.log('PASS shared AI limit, Retry-After, invalid configuration and no extra provider call');
     console.log('PASS AI consent, authenticated API and simulated OpenAI response');
   } finally {
     global.fetch = http;

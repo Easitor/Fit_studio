@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { accountIssue } = require('./js/backup');
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
 const { config } = require('./config');
@@ -156,8 +157,6 @@ function setSession(req, res, id, sid) {
   res.setHeader('Set-Cookie', `${cookieName}=${id ? value + '.' + sign(value) : ''}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${id ? lifetime : 0}${secure ? '; Secure' : ''}`);
 }
 const publicDoc = row => ({ revision: row.revision, document: row.document });
-const profileKey = /^fitstudio_(v1|profiles|data_[a-zA-Z0-9_-]{1,80})$/;
-const isObject = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 async function handle(req, res, path, readBody, json) {
   if (!ready) return json(res, 503, { message: '个人账号服务尚未配置。' });
@@ -239,13 +238,9 @@ async function handle(req, res, path, readBody, json) {
     if (path === '/api/account/data' && req.method === 'PUT') {
       const { accountId, revision, document } = await readBody(req);
       if (accountId !== id) return json(res, 401, { message: '登录账号已切换，请重新登录。' });
-      const registry = document?.fitstudio_profiles;
-      if ((registry !== undefined && (!Array.isArray(registry?.list) ||
-          registry.list.some(p => !p || typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(p.id) || p.cloud))) ||
-          !Number.isSafeInteger(revision) || revision < 0 || !isObject(document) ||
-          Object.entries(document).some(([key, value]) => !profileKey.test(key) || !isObject(value))) {
-        return json(res, 400, { message: '训练数据格式有误。' });
-      }
+      if (!Number.isSafeInteger(revision) || revision < 0) return json(res, 400, { message: '版本号有误。' });
+      const issue = accountIssue(document);
+      if (issue) return json(res, 400, { message: '训练数据格式有误 · ' + issue });
       const row = await write(account, revision, document);
       return row ? json(res, 200, publicDoc(row)) : json(res, 409, { message: '云端有新改动，即将重新同步。' });
     }

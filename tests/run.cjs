@@ -10,7 +10,7 @@ for (const key of Object.keys(process.env)) {
 const random = () => randomBytes(32).toString('hex');
 Object.assign(process.env, {
   FIT_ACCOUNT_FILE: ':memory:', FIT_AUTH_SECRET: random(), OPENAI_API_KEY: random(),
-  FIT_AI_BASE_URL: 'https://provider.invalid/v1'
+  FIT_AI_MAX_CALLS_24H: '2', FIT_AI_BASE_URL: 'https://provider.invalid/v1'
 });
 
 const server = require('../server');
@@ -20,6 +20,7 @@ server.listen(0, '127.0.0.1', async () => {
     await require('./verify.cjs');
     await require('./offline.cjs');
     require('./domain.cjs');
+    await require('./sync.cjs')();
     await require('./api.cjs')(process.env.TEST_ORIGIN);
     await require('./accounts.cjs')(process.env.TEST_ORIGIN);
     await require('./spaces.cjs')(random);

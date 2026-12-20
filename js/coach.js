@@ -498,25 +498,66 @@ const Coach = (() => {
   }
   function stepOf(id) { return id.startsWith('bb-') ? 2.5 : (id.startsWith('cable-') || id === 'lat-pulldown') ? 5 : 2; }
 
-  function suggestions(PL, store, week, selDate) {
+  // days 已按日期降序、同日合并。只比较同负重、同组数、同单位的完整训练。
+  function progression(days, rx, unit, paused = false) {
+    const note = (kind, text) => ({ kind, text });
+    const last = days[0];
+    if (!last) return note('empty', '尚无可分析的正式组。');
+    if (last.pain) return note('pain', '最近一次标记了不适，暂停进阶提示。');
+    if (paused || rx?.deload) return note('paused', '伤病周或减量期暂停进阶提示。');
+    const range = rx && parseReps(rx.r);
+    if (!range || !unit.startsWith('次') || !(rx.s > 0)) return note('other', '按记录单位追踪成绩，不推算加重。');
+    const [lo, hi] = range;
+    const weight = last.sets[0]?.w ?? 0;
+    const comparable = [];
+    for (const day of days.slice(0, 4)) {
+      if (day.pain || dayDiff(last.date, day.date) > 42 || day.sets.length !== rx.s ||
+          !day.sets.every(s => (s.unit || unit) === unit && (s.w ?? 0) === weight)) break;
+      const reps = day.sets.map(s => s.r);
+      const rated = day.sets.every(s => s.rpe > 0 && s.rpe <= 10);
+      comparable.push({ date: day.date, total: reps.reduce((a,b) => a+b, 0),
+        min: Math.min(...reps), best: Math.max(...reps), effort: rated ? Math.max(...day.sets.map(s => s.rpe)) : null });
+    }
+    if (!comparable.length) return note('partial', '当前目标为 ' + rx.s + ' 组。组数或负重不同，暂不建议加重。');
+    const [current, prior] = comparable;
+    if (current.min < lo || last.sets.some(s => s.rpe >= 9.5)) return note('down', '有组未达到目标下限或 RPE ≥ 9.5，先复核负重和完成质量。');
+    if (prior && dayDiff(current.date, prior.date) <= 21 && comparable.slice(0, 2).every(d =>
+        d.min >= hi && d.effort !== null && d.effort <= 7)) {
+      return note(weight > 0 ? 'up' : 'goal', '连续两次每次 ' + rx.s + ' 组均达到 ' + hi + ' ' + unit +
+        '，最高 RPE ≤ 7。' + (weight > 0 ? '可考虑下一档重量，仍需手动确认。' : '已达到徒手目标。'));
+    }
+    if (comparable.length === 4 && dayDiff(current.date, comparable[3].date) >= 14 &&
+        comparable.every(d => d.effort !== null && d.total === current.total &&
+          d.best === current.best && d.effort >= comparable[3].effort)) {
+      return note('plateau', '疑似平台期 · ' + comparable[3].date + ' 至 ' + current.date +
+        '，连续 4 次同重量 ' + weight + ' kg、每次 ' + rx.s + ' 组共 ' + current.total + ' ' + unit +
+        '，最高 RPE 未低于首次。检查动作标准和休息间隔，暂不加重。');
+    }
+    if (current.effort === null) return note('missing', '补齐各组 RPE 后再判断是否适合加重。');
+    const change = prior ? '同重量总量较前次' + (current.total === prior.total ? '持平' :
+      (current.total > prior.total ? '增加 ' : '减少 ') + Math.abs(current.total - prior.total) + ' ' + unit) + '。' : '';
+    return note('hold', change + (current.min < hi ? '先保持重量，逐组向 ' + hi + ' ' + unit + ' 靠近。'
+      : '保持当前重量，等待两次完整达标的记录。'));
+  }
+
+  function suggestions(PL, store, week, selDate, items) {
     const out = [];
-    const logs = store.logs || [];
+    const logs = (store.logs || []).filter(l => l.d <= selDate);
     /* 兼容逐组日志(sets)与旧版单组日志，取最大重量组为顶组 */
     const topOf = l => (l.sets && l.sets.length)
       ? l.sets.reduce((a, b) => (b.w > a.w || (b.w === a.w && b.r > a.r)) ? b : a)
       : { w: l.w, r: l.r, rpe: l.rpe };
     const sess = PL.SESSIONS[store.ov[selDate] || PL.WEEK_MAP[dLocal(selDate).getDay()]];
-    const recent = id => logs.filter(l => l.id === id).sort((a, b) => a.d < b.d ? 1 : -1)[0];
-    if (sess && sess.ex) for (const id of sess.ex) {
-      const last = recent(id);
-      const rx = PL.rxFor(id, week);
-      const top = last ? topOf(last) : null;
-      const cur = (store.wov && store.wov[id]) || (top && top.w) || rx.w;
-      if (!last) continue;
-      const daysAgo = dayDiff(selDate, last.d);
-      if (daysAgo > 21) continue;
+    const history = TrainingTools.exerciseHistory(logs, rec => rec.sets || [rec]);
+    for (const item of items || (sess?.ex || []).map(id => ({ id }))) {
+      const id = item.id;
+      const days = history.get(id);
+      if (!days?.length || dayDiff(selDate, days[0].date) > 21) continue;
+      const last = days[0];
+      const rx = item.rx ? { ...item.rx, s: item.sets } : PL.rxFor(id, week);
       if (last.pain) {
-        const site = last.painAt && PAIN_SITES[last.painAt] ? last.painAt : null;
+        const painful = logs.find(l => l.id === id && l.d === last.date && l.pain);
+        const site = PAIN_SITES[painful?.painAt] ? painful.painAt : null;
         const { alt, matched } = subFor(id, site);
         const siteTxt = site ? PAIN_SITES[site] : '不适';
         const altTxt = alt
@@ -528,15 +569,17 @@ const Coach = (() => {
         });
         continue;
       }
-      const reps = parseReps(rx.r);
-      if (!reps || !cur || !top || /秒|分钟|米/.test(rx.r)) continue;
-      if (top.rpe && top.rpe <= 7 && top.r >= reps[1]) {
-        const nw = round25(cur + stepOf(id));
-        out.push({ kind: 'up', id, w: nw, text: `${EX[id].name}：上次顶组 ${top.w}kg×${top.r} @RPE${top.rpe}，完成质量高 → 本次建议加重到 ${nw}kg。` });
-      } else if ((top.rpe && top.rpe >= 9.5) || top.r < reps[0]) {
-        const nw = round25(cur * 0.95);
-        out.push({ kind: 'down', id, w: nw, text: `${EX[id].name}：上次顶组 ${top.w}kg×${top.r} @RPE${top.rpe || '–'}，接近力竭/未达标 → 本次建议回到 ${nw}kg 重新爬。` });
-      }
+      if (/秒|分钟|米/.test(rx.r) || rx.bw || last.date === selDate) continue;
+      const unit = String(rx.r).includes('/侧') ? '次/侧' : '次';
+      const result = progression(days, rx, unit, store.forceDeload === week);
+      const weight = last.sets[0]?.w;
+      const override = store.wov?.[id];
+      if (['up', 'down'].includes(result.kind) && weight > 0 && (!override || override === weight)) {
+        const w = result.kind === 'up' ? weight + stepOf(id) : round25(weight * 0.95);
+        if (w > 0 && (result.kind === 'up' || w < weight)) {
+          out.push({ kind: result.kind, id, w, text: EX[id].name + ' · ' + result.text + ' 参考 ' + w + ' kg。' });
+        }
+      } else if (result.kind === 'plateau') out.push({ kind: 'hint', id, text: EX[id].name + ' · ' + result.text });
     }
     /* 完成率与平均RPE → 减量建议 */
     const today = dLocal(selDate);
@@ -560,7 +603,7 @@ const Coach = (() => {
   }
 
   return {
-    defaultQ, generate, buildPlan, dietFor, suggestions, GOAL_LABEL, WD, SUB, splitFor, TEMPLATES,
+    defaultQ, generate, buildPlan, dietFor, progression, suggestions, GOAL_LABEL, WD, SUB, splitFor, TEMPLATES,
     PAIN_SITES, PAIN_ADVICE, subFor, dLocal, isoOf, dayDiff,
     RM_OK, estimate1RM, calibrate, rmWeight, PCT, round25,
     injurySession, INJURY_BW

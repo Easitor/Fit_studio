@@ -6,7 +6,8 @@
 ## 兼容与回滚
 说明旧记录、数据库、缓存更新和回滚方式。
 
-- [ ] 已运行 npm test
+- [ ] 已运行 npm test、node tests/release.cjs 和 npm run check:release
+- [ ] 已核对 Chromium CI 结果，或列明尚未验证的浏览器行为
 - [ ] 未包含个人数据、密钥或本机配置
 - [ ] 已核对新增依赖或素材许可
 - [ ] 已同步更新文档和相关测试
