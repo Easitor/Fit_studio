@@ -83,12 +83,31 @@ async function main() {
       await nav(name);
       await page.waitForSelector('#page-' + name + '.active');
     }
+    await page.fill('#liftWeight', '-1');
+    await page.fill('#liftReps', '5');
+    await page.click('#liftAdd');
+    assert.match(await page.textContent('#toast'), /大于 0/);
+    await page.fill('#liftWeight', '12.5');
+    await page.fill('#liftReps', '5.5');
+    await page.click('#liftAdd');
+    assert.match(await page.textContent('#toast'), /正整数/);
+    await page.fill('#liftReps', '5');
+    await page.click('#liftAdd');
     await page.fill('#bwInput', '75.5');
     await page.click('#bwAdd');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
     const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
     assert.equal(backup.data.me.bw.at(-1).v, 75.5);
+    assert.deepEqual(backup.data.me.lifts.map(row => [row.w, row.r]), [[12.5, 5]]);
+    console.log('PASS lift entry rejects negative weight and fractional repetitions');
     assert.ok(!('sync' in backup));
+    const invalid = structuredClone(backup);
+    invalid.data.me.logs = [null];
+    await page.setInputFiles('#importFile', { name: 'invalid.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(invalid)) });
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('logs 第 1 条'));
+    assert.equal(await page.textContent('#sideWeight'), '75.5');
+    console.log('PASS invalid import identifies record before changing profile');
     backup.data.me.bw.at(-1).v = 74;
     page.once('dialog', dialog => dialog.accept());
     await page.setInputFiles('#importFile', { name: 'backup.json', mimeType: 'application/json',
@@ -135,6 +154,7 @@ async function main() {
       }
     }
     console.log('PASS new profile, questionnaire and injury mode on and off');
+    const cleanProfile = await page.evaluate(id => localStorage.getItem('fitstudio_data_' + id), profileId);
     // Synthetic labels must remain plain text, even outside the backup importer.
     await page.evaluate(id => {
       const key = 'fitstudio_data_' + id;
@@ -154,6 +174,7 @@ async function main() {
     assert.equal(await page.locator('#liftLog [data-test-label]').count(), 0);
     assert.ok((await page.textContent('#liftLog')).includes('<em data-test-label>'));
     await page.selectOption('#profileSel', 'me');
+    await page.evaluate(([id, raw]) => localStorage.setItem('fitstudio_data_' + id, raw), [profileId, cleanProfile]);
     console.log('PASS sample profile, in-workout motion controls and plain-text diet and lift rendering');
     console.log('PASS desktop navigation, rest timer, weight export and custom plan');
 

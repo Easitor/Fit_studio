@@ -13,6 +13,8 @@ assert.ok(Equipment.items.length);
 for (const primary of ['strength', 'hypertrophy', 'sport', 'fatloss']) {
   const q = { ...Coach.defaultQ(), primary, goals: [primary], blocked: [2], sport: 'basketball', sportDays: [3] };
   const p = Coach.buildPlan(Coach.generate(q));
+  assert.equal(Backup.storeIssue({ planData: JSON.parse(JSON.stringify(p.meta)) }), '');
+  assert.equal(Backup.storeIssue({ planData: { ...p.meta, weekMap: {} } }), 'planData');
   assert.equal(p.WEEK_MAP[2], 'R');
   assert.equal(p.WEEK_MAP[3], 'SP');
   const gym = Object.values(p.SESSIONS).filter(s => s.gym);
@@ -125,6 +127,17 @@ const disk = {
 assert.throws(() => Backup.commit(disk, [['old', 'change'], ['new', 'insert'], ['full', 'stop']]), /quota/);
 assert.deepEqual([...data], [['old', 'saved']]);
 console.log('PASS simulated import quota rollback');
+
+assert.equal(Backup.storeIssue({ stepSeconds: { [day]: { warmup: [15, 20] } },
+  exDone: { [day]: ['plank'] }, warmupDone: { [day]: { plank: [{ w: 0, r: 10 }] } } }), '');
+for (const [key, bad] of Object.entries({
+  stepSeconds: { [day]: { item: [10, -5] } }, exDone: { [day]: {} },
+  warmupDone: { [day]: { item: [null] } }, sessionNotes: { [day]: { plank: [1] } },
+  planData: { v: 1 }, start: '2025-02-29', logs: [{ d: day, id: 'plank', sets: [{ rpe: 12 }] }]
+})) assert.ok(Backup.storeIssue({ [key]: bad }).includes(key));
+assert.equal(Backup.valid({ ...backup, version: 2 }), false);
+assert.ok(Backup.accountIssue({ fitstudio_profiles: { list: [{ id: 'me', name: 'A' }, { id: 'me', name: 'B' }] } }));
+console.log('PASS generated plan round trips, nested training fields and version protection');
 
 const marker = '<img src=x onerror=alert(1)>';
 const legacy = { d: day, id: 'bb-row', w: 12, r: 5 };

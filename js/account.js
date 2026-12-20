@@ -18,6 +18,11 @@ const Account = (() => {
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const statusText = value => { status = value; notify('status'); };
 
+  function checked(doc) {
+    const issue = Backup.accountIssue(doc);
+    if (issue) throw new Error('档案格式有误 · ' + issue + '，已停止同步。');
+    return doc;
+  }
   function snapshot(root) {
     const result = {};
     for (let i = 0; i < disk.length; i++) {
@@ -26,15 +31,17 @@ const Account = (() => {
       const name = key.slice(root.length);
       if (!dataset.test(name)) continue;
       const data = read(key);
-      if (!object(data)) continue;
+      if (!object(data)) throw new Error('本机档案无法读取，已停止同步。');
       if (name === 'fitstudio_profiles') result[name] = {
         list: (Array.isArray(data.list) ? data.list : []).filter(profile => profile && typeof profile.id === 'string' && !profile.cloud)
       };
       else result[name] = data;
     }
-    return result;
+    return checked(result);
   }
   function install(root, document, confirmed, identity) {
+    checked(document);
+    checked(confirmed.document);
     const entries = [];
     const current = snapshot(root);
     const active = read(root + 'fitstudio_profiles')?.active;
@@ -129,7 +136,7 @@ const Account = (() => {
       const base = read(baseKey);
       if (base?.revision > latest.revision) continue;
       const sent = snapshot(prefix);
-      const merged = combine(base?.document || {}, sent, latest.document);
+      const merged = checked(combine(base?.document || {}, sent, checked(latest.document)));
       let confirmed = latest;
       if (!equal(merged, latest.document)) {
         try { confirmed = await api('account/data', 'PUT', { accountId: user.id, revision: latest.revision, document: merged }); }
@@ -161,6 +168,7 @@ const Account = (() => {
     const incoming = await api('account/' + action, 'POST', { email, password });
     const root = 'fit-account:' + incoming.id + ':';
     const { document, revision } = incoming;
+    checked(document);
     const cached = snapshot(root);
     const original = read(root + 'sync-base');
     const existing = original ? combine(original.document, cached, document) : document;

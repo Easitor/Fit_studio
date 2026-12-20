@@ -26,7 +26,7 @@ function client(files, data, fetch) {
 
 module.exports = async () => {
   const root = 'fit-account:a:';
-  const original = { fitstudio_v1: { logs: [] }, fitstudio_data_old: { logs: [{}] } };
+  const original = { fitstudio_v1: { logs: [] }, fitstudio_data_old: { logs: [{ d: '2026-01-01', id: 'plank' }] } };
   const baseKey = root + 'sync-base';
   const data = new Map([
     ['fitstudio_account_v1', '{"id":"a"}'], [baseKey, JSON.stringify({ revision: 1, document: original })],
@@ -35,7 +35,7 @@ module.exports = async () => {
     [root + 'fitstudio_data_old:bak', '{}'], ['fitstudio_v1', '{"guest":true}']
   ]);
   const before = new Map(data);
-  const latest = { id: 'a', revision: 2, document: { fitstudio_v1: { logs: [{ r: 8 }] } } };
+  const latest = { id: 'a', revision: 2, document: { fitstudio_v1: { logs: [{ d: '2026-01-01', id: 'plank', r: 8 }] } } };
   const { app, disk } = client(['backup', 'account'], data, async () => Response.json(latest));
   const save = disk.setItem;
   disk.setItem = (key, value) => {
@@ -51,6 +51,13 @@ module.exports = async () => {
   assert.equal(data.get('fitstudio_v1'), before.get('fitstudio_v1'));
   console.log('PASS account snapshot rollback, retry and guest isolation');
 
+  const installed = new Map(data);
+  latest.revision++;
+  latest.document = { fitstudio_v1: { logs: [null] } };
+  await assert.rejects(app.sync(), /logs 第 1 条/);
+  assert.deepEqual(data, installed);
+  console.log('PASS invalid account snapshot preserves local document and revision');
+
   const cloud = 'fitstudio_data_cloud:b~me';
   const cache = new Map([
     ['fitstudio_sync_v1', JSON.stringify({ code: 'A', token: 'test', deviceId: 'a' })],
@@ -58,9 +65,10 @@ module.exports = async () => {
     ['fitstudio_v1', '{}'], [cloud, '{}'], [cloud + ':bak', '{}']
   ]);
   let online = false, finish;
-  const { app: sync, listeners } = client(['sync'], cache, async path => {
+  const { app: sync, listeners } = client(['backup', 'sync'], cache, async path => {
     if (!online) throw new Error('offline');
     if (path === '/api/ping') return Response.json({ ok: true, cloud: true });
+    if (path.endsWith('/a~me')) return Response.json({});
     return new Promise(resolve => { finish = resolve; });
   });
   sync.init(() => {});
@@ -70,9 +78,22 @@ module.exports = async () => {
   listeners.online();
   await tick();
   assert.ok(sync.available());
+  finish(Response.json({ profiles: [{ profile_id: 'b~me', data: {}, updated_at: 1 }] }));
+  await tick();
+  const baseCache = new Map(cache);
+  const rejected = sync.pull(true);
+  finish(Response.json({ profiles: [
+    { profile_id: 'b~me', data: {}, updated_at: 2 },
+    { profile_id: 'c~me', data: { stepSeconds: { invalid: {} } }, updated_at: 3 }
+  ] }));
+  await assert.rejects(rejected, /stepSeconds/);
+  assert.deepEqual(cache, baseCache);
+  console.log('PASS invalid partner batch leaves registry and all cached profiles untouched');
+  const pending = sync.pull();
   sync.leave();
   finish(Response.json({ profiles: [{ profile_id: 'b~me', data: {}, updated_at: 1 }] }));
   await tick();
+  await pending;
   assert.equal(sync.status, 'idle');
   assert.equal(cache.has(cloud) || cache.has(cloud + ':bak'), false);
   assert.equal(cache.get('fitstudio_v1'), '{}');
@@ -81,7 +102,7 @@ module.exports = async () => {
 
   cache.set('fitstudio_sync_v1', JSON.stringify({ code: 'B', token: 'test', deviceId: 'a' }));
   const uploads = [];
-  const next = client(['sync'], cache, async (path, options) => {
+  const next = client(['backup', 'sync'], cache, async (path, options) => {
     if (path === '/api/ping') return Response.json({ ok: true, cloud: true });
     if (options.method !== 'PUT') return Response.json({ profiles: [] });
     uploads.push(JSON.parse(options.body).data);
@@ -90,13 +111,13 @@ module.exports = async () => {
   });
   next.app.init(() => {});
   await tick();
-  cache.set('fitstudio_v1', '{"logs":[{}]}');
+  cache.set('fitstudio_v1', '{"logs":[{"d":"2026-01-01","id":"plank"}]}');
   next.app.markDirty();
   next.listeners.save();
   finish(Response.json({}));
   await tick();
   next.listeners.poll();
   await tick();
-  assert.deepEqual(uploads, [{}, { logs: [{}] }]);
+  assert.deepEqual(uploads, [{}, { logs: [{ d: '2026-01-01', id: 'plank' }] }]);
   console.log('PASS edits during partner upload survive debounce and retry on poll');
 };

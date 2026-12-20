@@ -626,8 +626,8 @@
           <h3 style="margin-top:18px">主项力量记录</h3>
           <div class="form-row">
             <select id="liftSelect"></select>
-            <input type="number" id="liftWeight" step="0.5" placeholder="kg">
-            <input type="number" id="liftReps" placeholder="次">
+            <input type="number" id="liftWeight" min="0" step="any" inputmode="decimal" aria-label="主项重量（千克）" placeholder="kg">
+            <input type="number" id="liftReps" min="1" step="1" inputmode="numeric" aria-label="主项次数" placeholder="次">
             <button class="btn primary" id="liftAdd">记录</button>
           </div>
           <div class="lift-log" id="liftLog"></div>

@@ -47,8 +47,10 @@ module.exports = async origin => {
     await request('account/login', 'POST', { ...credentials, password: randomUUID() }, 401);
     const login = await request('account/login', 'POST', credentials, 200);
     assert.equal(login.id, user.id);
-    const record = { accountId: user.id, revision: 0, document: { fitstudio_v1: { logs: [{ r: 9 }] } } };
+    const record = { accountId: user.id, revision: 0, document: { fitstudio_v1: { logs: [{ d: '2026-02-01', id: 'bb-row', r: 9 }] } } };
     await request('account/data', 'PUT', { ...record, revision: -1 }, 400);
+    await request('account/data', 'PUT', { ...record, document: { fitstudio_v1: { logs: [{ r: 9 }] } } }, 400);
+    await request('account/data', 'PUT', { ...record, document: { fitstudio_v1: { planData: {} } } }, 400);
     await request('account/data', 'PUT', record, 200);
     await request('account/data', 'PUT', record, 409);
     const synced = await request('account/data', 'GET', undefined, 200);

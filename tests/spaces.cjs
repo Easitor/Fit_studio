@@ -114,6 +114,7 @@ module.exports = async random => {
     await call(profiles + '/' + owner.deviceId + '~me', 'PUT', { data: {} }, member, 403);
     await call(space, 'DELETE', undefined, member, 403);
     console.log('PASS member cannot write owner profile or close space');
+    await call(profiles + '/' + member.deviceId + '~me', 'PUT', { data: { logs: [null] } }, member, 400);
     const list = await call(profiles, 'GET', undefined, owner);
     assert.deepEqual(list.profiles[0].data, { logs: [] });
     await call(space, 'DELETE', undefined, owner);

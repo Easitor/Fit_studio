@@ -61,6 +61,8 @@ const Sync = (() => {
         if (p.cloud) continue;
         let data; try { data = JSON.parse(localStorage.getItem(dataKeyOf(p.id)) || 'null'); } catch (e) { data = null; }
         if (!data) continue;
+        const issue = Backup.storeIssue(data);
+        if (issue) throw new Error('本机档案格式有误 · ' + issue);
         await api(`/spaces/${cfg.code}/profiles/${encodeURIComponent(pidOf(p.id))}`, {
           method: 'PUT',
           body: JSON.stringify({ name: p.name, kind: p.kind, owner: cfg.nickname, data, updatedAt: Date.now() })
@@ -84,23 +86,33 @@ const Sync = (() => {
       const { profiles: docs } = await api(`/spaces/${cfg.code}/profiles`);
       if (!currentSpace(space)) return;
       const reg = readReg() || { active: 'me', list: [{ id: 'me', name: '示例 · 篮球计划', kind: 'me' }] };
+      if (!Array.isArray(docs)) throw new Error('空间返回的档案列表格式有误。');
+      const entries = [];
       const seen = new Set();
       let changed = false, activeUpdated = false;
       for (const d of docs) {
+        if (typeof d?.profile_id !== 'string') throw new Error('空间档案标识有误。');
         if (isOwnPid(d.profile_id)) continue; /* 自己设备的档案以本地为准（与昵称无关） */
         const id = 'cloud:' + d.profile_id;
+        if (seen.has(id)) throw new Error('空间档案标识重复。');
         seen.add(id);
+        const issue = Backup.storeIssue(d.data);
+        if (issue) throw new Error('伙伴档案格式有误 · ' + issue);
         const existing = reg.list.find(p => p.id === id);
         if (!existing) { reg.list.push({ id, name: d.name, kind: d.kind, cloud: true, owner: d.owner }); changed = true; }
         else { existing.name = d.name; existing.owner = d.owner; existing.kind = d.kind; }
         let prev = null; try { prev = JSON.parse(localStorage.getItem(dataKeyOf(id)) || 'null'); } catch (e) { prev = null; }
         if (!prev || (d.updated_at || 0) > (prev._syncedAt || 0)) {
-          localStorage.setItem(dataKeyOf(id), JSON.stringify({ ...d.data, _syncedAt: d.updated_at }));
+          entries.push([dataKeyOf(id), JSON.stringify({ ...d.data, _syncedAt: d.updated_at })]);
           changed = true;
           if (reg.active === id) activeUpdated = true;
         }
       }
-      for (const p of reg.list) if (!seen.has(p.id)) removeCloudCache(p);
+      for (const p of reg.list) {
+        if (p.cloud && String(p.id).startsWith('cloud:') && !seen.has(p.id)) {
+          entries.push([dataKeyOf(p.id), null], [dataKeyOf(p.id) + ':bak', null]);
+        }
+      }
       const before = reg.list.length;
       reg.list = reg.list.filter(p => !p.cloud || seen.has(p.id));
       if (reg.list.length !== before) {
@@ -108,7 +120,8 @@ const Sync = (() => {
         if (!reg.list.find(p => p.id === reg.active)) reg.active = reg.list[0] ? reg.list[0].id : 'me';
       }
       if (changed) {
-        localStorage.setItem(PKEY, JSON.stringify(reg));
+        entries.push([PKEY, JSON.stringify(reg)]);
+        Backup.commit(localStorage, entries);
         if (onChange) onChange(activeUpdated ? 'update' : 'profiles');
       }
       lastSync = Date.now(); status = 'ok';

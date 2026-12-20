@@ -2502,16 +2502,21 @@
       store.bw = store.bw.filter(x => x.d !== todayISO);
       store.bw.push({ d: todayISO, v });
       store.bw.sort((a, b) => a.d < b.d ? -1 : 1);
-      save(); $('bwInput').value = ''; drawBW(); updateSideWeight();
-      toast('体重已记录');
+      const saved = save();
+      $('bwInput').value = ''; drawBW(); updateSideWeight();
+      if (saved) toast('体重已记录');
     };
     $('liftAdd').onclick = () => {
       if (guard()) return;
-      const w = parseFloat($('liftWeight').value), r = parseInt($('liftReps').value);
-      if (!w || !r) { toast('请填写重量和次数'); return; }
-      store.lifts.unshift({ d: todayISO, id: $('liftSelect').value, w, r });
-      save(); $('liftWeight').value = ''; $('liftReps').value = ''; renderLifts();
-      toast('力量记录已保存');
+      const id = $('liftSelect').value;
+      const w = $('liftWeight').valueAsNumber, r = $('liftReps').valueAsNumber;
+      if (!id) return toast('请先选择主项动作');
+      if (!Number.isFinite(w) || w <= 0) { toast('重量需大于 0 kg'); $('liftWeight').focus(); return; }
+      if (!Number.isSafeInteger(r) || r < 1) { toast('次数需为正整数'); $('liftReps').focus(); return; }
+      store.lifts.unshift({ d: todayISO, id, w, r });
+      const saved = save();
+      $('liftWeight').value = ''; $('liftReps').value = ''; renderLifts();
+      if (saved) toast('力量记录已保存');
     };
     renderTestsTable();
     renderLifts(); drawBW(); drawVolume();
@@ -3255,7 +3260,8 @@
     if (!bak || bak.app !== 'fit-studio' || !bak.profiles || !Array.isArray(bak.profiles.list) || !bak.data || typeof bak.data !== 'object') {
       toast('不是 Fit Studio 备份文件，未导入'); return;
     }
-    if (!Backup.valid(bak)) { toast('档案或记录格式有误，未导入'); return; }
+    const issue = Backup.backupIssue(bak);
+    if (issue) { toast(issue + ' 格式有误，未导入'); return; }
     bak.profiles.list = bak.profiles.list.filter(Backup.validProfile);
     const merge = bak.scope === 'profile' || bak.scope === 'merge';
     const ids = Object.keys(bak.data).filter(id => bak.profiles.list.find(p => p.id === id));
@@ -3266,7 +3272,10 @@
       ? `合并导入：${ids.length} 个档案 · ${nLogs} 条训练记录。\n只覆盖同 ID 档案的数据，其余档案保留；导入前自动留快照，可一键撤销。继续？`
       : `导入备份：${ids.length} 个档案 · ${nLogs} 条训练记录。\n将覆盖本机档案列表与同名档案数据；导入前自动留快照，可一键撤销。继续？`;
     if (!confirm(msg)) return;
-    try { localStorage.setItem(PREIMPORT, JSON.stringify(collectBackup())); }
+    const snapshot = collectBackup();
+    const problem = Backup.backupIssue(snapshot);
+    if (problem) { toast('无法建立可还原快照 · ' + problem + '，请先导出检查'); return; }
+    try { localStorage.setItem(PREIMPORT, JSON.stringify(snapshot)); }
     catch { toast('没有足够空间保存还原快照，已取消导入'); return; }
     const next = merge ? { ...profiles, list: [...profiles.list] } : bak.profiles;
     if (merge) {
@@ -3286,7 +3295,7 @@
     reloadFromStorage(); renderAll(); goPage('track'); renderBackupCard();
     toast('导入完成，原数据已留快照', '撤销导入', () => {
       const snap = parseObj(readRaw(PREIMPORT));
-      if (!snap) { toast('快照不存在，无法撤销'); return; }
+      if (!Backup.valid(snap)) { toast('快照缺失或损坏，未覆盖当前档案'); return; }
       const curIds = profiles.list.map(p => p.id);
       const restore = Object.entries(snap.data).map(([id, value]) => [dataKey(id), JSON.stringify(value)]);
       restore.push([PKEY, JSON.stringify(snap.profiles)]);

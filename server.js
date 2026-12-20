@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Accounts = require('./account-server');
+const { storeIssue } = require('./js/backup');
 const Advisor = require('./advisor-server');
 
 const { config } = require('./config');
@@ -161,7 +162,8 @@ async function handleApi(req, res, url) {
         if (!validPid(pid)) return json(res, 400, { error: 'bad-id' });
         if (pidOwner(pid) !== me.device) return json(res, 403, { error: 'not-your-profile', message: '只能写入自己设备的档案' });
         const b = await readBody(req);
-        if (!b.data || Array.isArray(b.data) || typeof b.data !== 'object') return json(res, 400, { error: 'bad-data' });
+        const issue = storeIssue(b.data);
+        if (issue) return json(res, 400, { error: 'bad-data', message: '档案格式有误 · ' + issue });
         const doc = {
           space_code: code, profile_id: pid,
           name: String(b.name || '').slice(0, 60),
