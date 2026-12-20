@@ -1537,6 +1537,23 @@
     target.oninput();
   }
   $('quickWeight').oninput = updateLogPlateTarget;
+  function adjustQuick(field, delta) {
+    if (!canWriteLog()) return;
+    const input = $(field);
+    if (field === 'quickReps' && $('workClock').clock?.from != null) {
+      $('logQuickStatus').textContent = '请先暂停动作计时。';
+      return;
+    }
+    const value = input.valueAsNumber;
+    if (!Number.isFinite(value)) { input.focus(); return; }
+    input.value = Math.max(Number(input.min), Number((value + delta).toFixed(6)));
+    if (field === 'quickWeight') updateLogPlateTarget();
+    $('logQuickStatus').textContent = '待记录 · ' + input.value + (field === 'quickWeight' ? ' kg' : ' ' + $('quickRepLabel').textContent);
+  }
+  $('weightDown').onclick = () => adjustQuick('quickWeight', -2.5);
+  $('weightUp').onclick = () => adjustQuick('quickWeight', 2.5);
+  $('amountDown').onclick = () => adjustQuick('quickReps', -1);
+  $('amountUp').onclick = () => adjustQuick('quickReps', 1);
   function renderQuickLog() {
     const { id, date } = logContext;
     const rx = dayRx(id, date), unit = setUnit(rx);
@@ -1544,11 +1561,25 @@
     const prior = setsOfRecord(previousLog(id, date));
     const last = sets[sets.length - 1];
     const priorSet = prior[Math.min(sets.length, prior.length - 1)];
-    const preset = last || priorSet;
+    const preset = [last, priorSet].find(set => set && (!set.unit || set.unit === unit));
     $('logSetTitle').textContent = `第 ${sets.length + 1} 组`;
     $('logSetProgress').textContent = `已记 ${sets.length} / ${rx.s} 组`;
     $('logTarget').textContent = `计划 ${rx.s} 组 × ${rx.r}${unit === '次' ? ' 次' : ''} · ${weightText(EX[id], rx)}`;
     $('quickRepLabel').textContent = unit === '次' ? '次数' : unit;
+    $('amountDown').textContent = '−1 ' + unit;
+    $('amountUp').textContent = '+1 ' + unit;
+    const reuse = $('usePriorSet'), same = prior[sets.length];
+    reuse.hidden = !same || same.r <= 0 || (same.unit && same.unit !== unit) || unit === '秒';
+    if (!reuse.hidden) {
+      reuse.textContent = '沿用上次第 ' + (sets.length + 1) + ' 组 · ' + setText(same, unit);
+      reuse.onclick = () => {
+        if (!canWriteLog()) return;
+        $('quickWeight').value = same.w ?? 0;
+        $('quickReps').value = same.r;
+        updateLogPlateTarget();
+        $('logQuickStatus').textContent = '已填入上次重量和完成量，请确认后记组。';
+      };
+    }
     $('quickWeight').value = preset?.w ?? presetWeight(id, rx);
     updateLogPlateTarget();
     $('quickReps').value = preset?.r ?? (String(rx.r).match(/^\d+/)?.[0] || '');
