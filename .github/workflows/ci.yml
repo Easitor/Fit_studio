@@ -18,10 +18,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - run: node tests/release.cjs
+      - run: npm run check:release
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:

@@ -185,6 +185,11 @@ const Sync = (() => {
       notice = '云同步已升级为设备鉴权（修复了两人档案互相覆盖的问题），请重新创建或加入空间。本机训练数据不受影响。';
       stripCloud();
     }
+    window.addEventListener('offline', () => {
+      probe = 'off';
+      clearInterval(pollTimer);
+      if (onChange) onChange('probe');
+    });
     window.addEventListener('online', reconnect);
     window.addEventListener('storage', event => {
       if (event.key === KEY && !currentSpace(cfg)) location.reload();

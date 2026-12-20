@@ -3012,6 +3012,9 @@
     updateWorkClocks();
     if (timerProfile && timerProfile !== profiles.active) stopTimer();
   }
+  function leaveSpace() {
+    if (confirm('退出同步空间？本机只读伙伴缓存将移除，个人训练记录和云端数据保留。')) Sync.leave();
+  }
   function renderSyncPage() {
     const banner = $('roBanner');
     if (isRo()) {
@@ -3027,6 +3030,12 @@
       } else hint.style.display = 'none';
     }
     const box = $('syncStatus');
+    if (Sync.cfg && !Sync.available()) {
+      box.innerHTML = '<p role="status">伙伴同步暂停，本机仍可记录。恢复联网后会重新连接。</p>' +
+        '<button class="btn ghost" id="btnLeaveSpace">退出空间</button>';
+      $('btnLeaveSpace').onclick = leaveSpace;
+      return;
+    }
     if (!Sync.available()) {
       const msg = Sync.probe === 'pending' ? '正在检测云同步服务…'
         : Sync.probe === 'nocloud' ? '云同步服务未就绪，请稍后重试或联系管理员。'
@@ -3060,9 +3069,7 @@
       try { await Sync.pull(true); await Sync.pushOwn(); reloadFromStorage(); renderAll(); toast('同步完成'); }
       catch (e) { toast('同步失败：' + e.message); }
     };
-    $('btnLeaveSpace').onclick = () => {
-      if (confirm('退出同步空间？云档案将从本机移除（云端数据不受影响）。')) Sync.leave();
-    };
+    $('btnLeaveSpace').onclick = leaveSpace;
   }
   $('btnCreateSpace').onclick = async () => {
     const nick = $('syncNick').value.trim();
@@ -3317,6 +3324,7 @@
     }
   }
   if (!Account.features.staticSite && !Account.user) Sync.init(type => {
+    if (type === 'probe') { renderSyncPage(); return; }
     reloadFromStorage();
     renderAll();
     if (type === 'update' && isRo()) toast('☁ ' + (activeProfile().owner || '对方') + ' 的记录已更新');

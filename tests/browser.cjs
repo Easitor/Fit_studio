@@ -257,6 +257,30 @@ async function main() {
     await page.waitForSelector('#accountLogin');
     console.log('PASS browser recovery code, revoke, reset, relogin and delete');
 
+    const partner = await open(390, 844);
+    await partner.waitForFunction(() => navigator.serviceWorker.controller);
+    await partner.evaluate(() => {
+      localStorage.setItem('fitstudio_sync_v1', JSON.stringify({ code: 'A', deviceId: 'a', token: 'test' }));
+      const reg = JSON.parse(localStorage.getItem('fitstudio_profiles'));
+      reg.list.push({ cloud: true, id: 'cloud:b~me', name: 'B', kind: 'me' });
+      localStorage.setItem('fitstudio_profiles', JSON.stringify(reg));
+      localStorage.setItem('fitstudio_data_cloud:b~me', '{}');
+      localStorage.setItem('fitstudio_v1', JSON.stringify({ bw: [{ d: '2025-05-01', v: 71 }] }));
+    });
+    await partner.context().setOffline(true);
+    await partner.reload();
+    await partner.click('#bnMore');
+    await partner.getByRole('button', { name: /账号与同步/ }).click();
+    await partner.click('#legacySync summary');
+    partner.once('dialog', dialog => dialog.accept());
+    await partner.click('#btnLeaveSpace');
+    await partner.waitForSelector('#btnLeaveSpace', { state: 'detached' });
+    assert.deepEqual(await partner.evaluate(() => [localStorage.getItem('fitstudio_sync_v1'),
+      localStorage.getItem('fitstudio_data_cloud:b~me'), JSON.parse(localStorage.getItem('fitstudio_v1')).bw[0].v]),
+    [null, null, 71]);
+    await partner.context().close();
+    console.log('PASS mobile offline leave removes partner cache and keeps personal records');
+
     const mobile = await open(390, 844);
     await mobile.click('.bn-item[data-page="library"]');
     await mobile.waitForFunction(() => document.querySelectorAll('#libGrid canvas').length === 43);
