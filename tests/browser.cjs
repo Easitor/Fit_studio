@@ -361,6 +361,47 @@ async function main() {
     await mobile.waitForSelector('#page-library.active');
     await mobile.click('.bn-item[data-page="track"]');
     await mobile.waitForSelector('#historyEmpty');
+    assert.match(await mobile.textContent('#fatigueSignal'), /记录不足/);
+    await mobile.evaluate(() => {
+      const day = offset => {
+        const d = new Date();
+        d.setDate(d.getDate() - offset);
+        return [d.getFullYear(), String(d.getMonth()+1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      };
+      const logs = [0, 1, 12].map(i => ({ d: day(i), id: 'goblet-squat',
+        sets: [1,2].map(() => ({ w: i ? 12 : 15, r: 10, rpe: 9 })) }));
+      localStorage.setItem('fitstudio_v1', JSON.stringify({ logs }));
+    });
+    await mobile.reload();
+    await mobile.waitForSelector('#historyPanel');
+    await mobile.setViewportSize({ width: 320, height: 700 });
+    assert.equal(await mobile.locator('#perfChart i').count(), 28);
+    await mobile.selectOption('#performanceSpan', '7');
+    assert.equal(await mobile.locator('#perfChart i').count(), 7);
+    assert.match(await mobile.textContent('#fatigueSignal'), /高用力/);
+    assert.deepEqual((await mobile.locator('#perfNumbers strong').allTextContents()).slice(0,3), ['2', '4', '540']);
+    assert.match(await mobile.textContent('#muscleBars'), /股四头肌4 组/);
+    await mobile.selectOption('#muscleMetric', 'volume');
+    assert.match(await mobile.textContent('#muscleBars'), /180 kg·次/);
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mobile.click('#recentRecordTitle');
+    await mobile.locator('#recordLinks button').first().click();
+    assert.ok(await mobile.locator('.pr-panel').evaluate(el => el.open));
+    await mobile.locator('#effortDays button').first().click();
+    assert.match(await mobile.textContent('#heatmapDetailList'), /高用力 2 组/);
+    await mobile.click('#jumpCalendar');
+    await mobile.click('#heatmapNext');
+    await mobile.locator('#heatmapGrid button.planned').first().click();
+    assert.match(await mobile.textContent('#heatmapDetailStatus'), /计划预览/);
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mobile.click('#openCalendarDay');
+    await mobile.waitForSelector('#page-train.active');
+    await mobile.click('.bn-item[data-page="track"]');
+    await mobile.click('#heatmapToday');
+    assert.equal(await mobile.getAttribute('.heatmap-cell[aria-current=date]', 'aria-pressed'), 'true');
+    assert.match(await mobile.textContent('#heatmapDetailStatus'), /2 组/);
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    console.log('PASS offline dashboard, PR links, muscle metric toggle and mobile plan calendar');
     await mobile.evaluate(() => {
       const data = JSON.parse(localStorage.getItem('fitstudio_v1') || '{}');
       const id = 'goblet-squat';

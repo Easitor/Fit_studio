@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=30">
-  <link rel="stylesheet" href="css/workout-update.css?v=30">
+  <link rel="stylesheet" href="css/style.css?v=31">
+  <link rel="stylesheet" href="css/workout-update.css?v=31">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -536,10 +536,41 @@
     <!-- ===== 页面：数据记录 ===== -->
     <section class="page" id="page-track">
       <div class="page-head"><h2>数据记录</h2><p>数据保存在本机浏览器 (localStorage)，线上版与本地版各自独立</p></div>
+      <section class="content-card performance" aria-labelledby="performanceTitle">
+        <div class="perf-head"><h3 id="performanceTitle">个人成绩</h3>
+          <select id="performanceSpan" aria-label="统计周期"><option value="7">近 7 天</option><option value="28" selected>近 28 天</option></select>
+        </div>
+        <p class="note" id="perfRange"></p>
+        <div class="perf-numbers" id="perfNumbers"></div>
+        <div class="perf-head"><h4>每日正式组</h4><button type="button" class="coach-act" id="jumpCalendar">查看日历 ↓</button></div>
+        <div id="perfChart" role="img"></div>
+        <div class="perf-head perf-axis"><span id="perfStart"></span><span id="perfPeak"></span><span id="perfEnd"></span></div>
+        <div class="perf-layout">
+          <section class="effort-card" aria-labelledby="fatigueTitle">
+            <h4 id="fatigueTitle">疲劳线索 · 近 7 天</h4>
+            <strong id="fatigueSignal"></strong>
+            <p id="fatigueFacts"></p>
+            <p id="fatigueAdvice"></p>
+            <div id="effortDays"></div>
+            <details><summary>如何判断</summary>
+              <p>仅反映记录中的主观用力和不适，不测量生理疲劳。至少 2 天有评分、4 组 RPE 且覆盖半数正式组才判断。至少一半已评分组达到 RPE 9 时提示高用力。两周样本都足够、平均 RPE 上升至少 1 且组数未减少时提示上升。优先显示不适标记。</p>
+            </details>
+          </section>
+          <section class="muscle-card" aria-labelledby="muscleTitle">
+            <div class="perf-head"><h4 id="muscleTitle">肌群分布</h4>
+              <select id="muscleMetric" aria-label="肌群统计方式"><option value="sets">参与组数</option><option value="volume">负重容量</option></select>
+            </div>
+            <div id="muscleBars"></div>
+            <p class="note" id="muscleNote"></p>
+          </section>
+        </div>
+        <details id="recentRecords"><summary id="recentRecordTitle">近期突破</summary><div id="recordLinks"></div></details>
+      </section>
       <section class="content-card training-heatmap" aria-labelledby="trainingHeatmapTitle">
         <div class="heatmap-header">
-          <h3 id="trainingHeatmapTitle">训练热力图</h3>
+          <h3 id="trainingHeatmapTitle" tabindex="-1">训练日历</h3>
           <div class="heatmap-month-nav" aria-label="浏览月份" role="group">
+            <button class="btn ghost" id="heatmapToday" type="button">今天</button>
             <button class="btn ghost" id="heatmapPrev" type="button" aria-label="上个月">‹</button>
             <strong id="heatmapMonth" aria-live="polite"></strong>
             <button class="btn ghost" id="heatmapNext" type="button" aria-label="下个月">›</button>
@@ -550,6 +581,7 @@
           <div>
             <div class="heatmap-grid" id="heatmapGrid" aria-label="月度训练日历" role="group"></div>
             <ul class="heatmap-legend" aria-label="颜色说明">
+              <li><i class="calendar-key"></i>计划训练</li>
               <li><i class="heatmap-swatch" data-level="0"></i>无记录</li>
               <li><i class="heatmap-swatch" data-level="1"></i>打卡或 1–3 组</li>
               <li><i class="heatmap-swatch" data-level="2"></i>4–7 组</li>
@@ -558,9 +590,11 @@
             </ul>
           </div>
           <div class="heatmap-detail" aria-live="polite" aria-atomic="true">
-            <h4 id="heatmapDetailDate"></h4>
+            <h4 id="heatmapDetailDate" tabindex="-1"></h4>
             <p id="heatmapDetailStatus"></p>
+            <p id="calendarPlan"></p>
             <ul id="heatmapDetailList"></ul>
+            <button type="button" class="btn ghost" id="openCalendarDay">查看当天训练</button>
           </div>
         </div>
       </section>
@@ -1087,17 +1121,17 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=30"></script>
-<script src="js/motion.js?v=30"></script>
-<script src="js/exercises.js?v=30"></script>
-<script src="js/plan.js?v=30"></script>
-<script src="js/coach.js?v=30"></script>
-<script src="js/sync.js?v=30"></script>
-<script src="js/training-tools.js?v=30"></script>
-<script src="js/account.js?v=30"></script>
-<script src="js/plan-advisor.js?v=30"></script>
-<script src="js/equipment.js?v=30"></script>
-<script src="js/backup.js?v=30"></script>
-<script src="js/app.js?v=30"></script>
+<script src="js/figure.js?v=31"></script>
+<script src="js/motion.js?v=31"></script>
+<script src="js/exercises.js?v=31"></script>
+<script src="js/plan.js?v=31"></script>
+<script src="js/coach.js?v=31"></script>
+<script src="js/sync.js?v=31"></script>
+<script src="js/training-tools.js?v=31"></script>
+<script src="js/account.js?v=31"></script>
+<script src="js/plan-advisor.js?v=31"></script>
+<script src="js/equipment.js?v=31"></script>
+<script src="js/backup.js?v=31"></script>
+<script src="js/app.js?v=31"></script>
 </body>
 </html>

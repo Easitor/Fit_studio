@@ -83,6 +83,38 @@ assert.equal(trend.previous.volume.get('次'), 110);
 assert.equal(T.exerciseTrend(periods, '2026-03-09', 28, '次').current.sets, 7);
 console.log('PASS rolling trends, calendar boundaries, pain-only days and unit isolation');
 
+const metricsDay = (d, rpe) => ({ d, id: 'goblet-squat', sets: [1,2].map(() => ({ w: 12, r: 10, rpe })) });
+const metrics = rows => T.dashboard(T.exerciseHistory(rows, setsOf), EX, () => '次', '2026-03-02', 7);
+const week = [metricsDay('2026-03-02', 8), metricsDay('2026-02-24', 8)];
+const older = [metricsDay('2026-02-23', 7), metricsDay('2026-02-17', 7)];
+const result = metrics([...week, ...older, metricsDay('2026-03-03', 10), metricsDay('2026-02-16', 10)]);
+assert.equal(result.days, 2);
+assert.equal(result.sets, 4);
+assert.equal(result.previousSets, 4);
+assert.equal(result.volume, 480);
+assert.equal(result.series[0].date, '2026-02-24');
+assert.equal(result.muscles.length, 3);
+assert.ok(result.muscles.every(m => m.sets === 4 && m.volume === 160));
+assert.equal(result.fatigue.signal, 'rising');
+assert.equal(metrics([metricsDay('2026-03-02', 9), metricsDay('2026-03-02', 9),
+  metricsDay('2026-03-01', 0)]).fatigue.signal, 'sparse');
+assert.equal(metrics([metricsDay('2026-03-01', 10)]).fatigue.flags[0].high, 2);
+assert.equal(metrics([]).fatigue.signal, 'sparse');
+assert.equal(metrics(week).fatigue.signal, 'steady');
+assert.equal(metrics([week[0], metricsDay('2026-03-02', 9)]).fatigue.signal, 'sparse');
+assert.equal(metrics([week[0], metricsDay('2026-03-01', 9)]).fatigue.signal, 'high');
+assert.equal(metrics([...week, { d: '2026-03-01', id: 'plank', pain: true, sets: [] }]).fatigue.signal, 'pain');
+assert.equal(metrics([...week, ...Array.from({ length: 3 }, () => metricsDay('2026-03-01', 0))]).fatigue.signal, 'sparse');
+console.log('PASS dashboard calendar windows, muscle shares, RPE coverage, pain and effort signals');
+const mixed = metrics([{ d: '2026-03-02', id: 'custom', sets: [
+  { w: 5, r: 15, unit: '秒' }, { w: 5, r: 20, unit: '米' }, { w: 0, r: 8 }, { w: 5, r: 8, unit: '次/侧' }
+] }]);
+assert.equal(mixed.volume, 40);
+assert.equal(mixed.muscles[0].group, 'unknown');
+assert.equal(mixed.muscles[0].sets, 4);
+assert.equal(T.setVolume({ w: 10, r: 30 }, '秒'), 0);
+console.log('PASS weighted time, distance and bodyweight excluded from tonnage, unilateral reps counted once');
+
 const target = { s: 2, r: '8–12' };
 const sessions = (r, rpe) => ['25','18','11','04'].map(d => ({
   date: '2026-04-' + d, sets: [0,1].map(() => ({ w: 20, r, rpe, unit: '次' }))

@@ -1305,19 +1305,20 @@
     c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const logs = store.logs || [];
-    const setsOf = l => (l.sets && l.sets.length) ? l.sets : [{ w: l.w, r: l.r }];
     const now = mondayOf(new Date());
     const weeks = [];
     for (let i = 7; i >= 0; i--) { const ws = addDays(now, -7 * i); weeks.push({ label: `${ws.getMonth() + 1}/${ws.getDate()}`, vol: {}, total: 0 }); }
-    const wIndexOf = ds => { const idx = 7 + Math.floor((mondayOf(fromISO(ds)) - now) / 86400000 / 7); return (idx >= 0 && idx < 8) ? idx : -1; };
+    const wIndexOf = ds => { const idx = 7 + Math.round((mondayOf(fromISO(ds)) - now) / 86400000 / 7); return (idx >= 0 && idx < 8) ? idx : -1; };
     let totalAll = 0; const sessionDays = new Set(); const muscleTotal = {};
     for (const l of logs) {
-      const wi = wIndexOf(l.d); if (wi < 0) continue;
+      const wi = wIndexOf(l.d); if (wi < 0 || l.d > todayISO) continue;
       const ex = EX[l.id]; if (!ex) continue;
-      sessionDays.add(l.d);
-      for (const s of setsOf(l)) {
-        if (!(s.w > 0 && s.r > 0)) continue;
-        const ton = s.w * s.r;
+      const fallback = historyUnit(l.id);
+      for (const s of setsOfRecord(l)) {
+        if (!(s?.r > 0)) continue;
+        sessionDays.add(l.d);
+        const ton = TrainingTools.setVolume(s, fallback);
+        if (!ton) continue;
         weeks[wi].total += ton; totalAll += ton;
         const ms = ex.muscles || ['core'];
         ms.forEach(m => { weeks[wi].vol[m] = (weeks[wi].vol[m] || 0) + ton / ms.length; muscleTotal[m] = (muscleTotal[m] || 0) + ton / ms.length; });
@@ -1335,10 +1336,10 @@
     const COLORS = ['#3ddc84', '#2dd4bf', '#f0c464', '#ef7a82'];
     $('volLegend').innerHTML = top.length
       ? top.map((m, i) => `<span class="vl"><i style="background:${COLORS[i]}"></i>${Fig.MUSCLE_LABEL[m] || m}</span>`).join('')
-      : '<span class="vl">暂无逐组记录 —— 训练后点动作行「记录」录入，这里会显示每周各肌群容量</span>';
+      : '<span class="vl">近八周暂无带负重的次数记录</span>';
     if (!top.length) {
       ctx.fillStyle = '#5d6b7e'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('记录训练后显示每周各肌群容量（吨）', W / 2, H / 2);
+      ctx.fillText('按重量与次数统计每周容量（吨）', W / 2, H / 2);
       return;
     }
     const maxV = Math.max(...weeks.map(w => Math.max(...top.map(m => w.vol[m] || 0))), 1);
@@ -2236,7 +2237,120 @@
     { k: 'bench', label: '哑铃卧推 5RM (kg/手)' },
     { k: 'bw', label: '体重 (kg)' }
   ];
+  function historyUnit(id) {
+    return PL && Object.hasOwn(EX, id) ? setUnit(EX[id].prepRx || getRx(id)) : '';
+  }
+  const metricNumber = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
+  function renderDashboard(history) {
+    const span = Number($('performanceSpan').value);
+    const report = TrainingTools.dashboard(history, EX, historyUnit, todayISO, span);
+    const { series, sets, volume, previousSets, days, fatigue, events } = report;
+    const start = series[0].date;
+    const change = sets - previousSets;
+    $('perfRange').textContent = start + ' 至 ' + todayISO + ' · ' + (!previousSets ? '上期无记录' :
+      !change ? '组数与上期持平' : '比上期' + (change > 0 ? '多 ' : '少 ') + Math.abs(change) + ' 组');
+    $('perfNumbers').replaceChildren(...[['训练日', days], ['正式组', sets], ['容量 kg·次', metricNumber(volume)], ['突破项', events.length]]
+      .map(([label, value]) => {
+        const card = document.createElement('div'), number = document.createElement('strong');
+        number.textContent = value;
+        card.append(number, label);
+        return card;
+      }));
+    const maximum = Math.max(...series.map(day => day.sets));
+    const chart = $('perfChart');
+    chart.setAttribute('aria-label', '每日正式组数。' + (sets ? series.filter(d => d.sets).map(d => d.date + ' ' + d.sets + ' 组').join('，') : '暂无记录'));
+    chart.replaceChildren(...series.map(day => {
+      const bar = document.createElement('i');
+      bar.title = day.date + ' · ' + day.sets + ' 组';
+      bar.style.height = day.sets ? Math.max(5, day.sets / maximum * 100) + '%' : '3px';
+      if (day.sets) bar.className = day.sets === maximum ? 'peak' : 'active';
+      return bar;
+    }));
+    $('perfStart').textContent = start.slice(5);
+    $('perfPeak').textContent = maximum ? '单日最高 ' + maximum + ' 组' : '记录第一组后显示';
+    $('perfEnd').textContent = '今天';
+    const { signal, recent, mean, previousMean } = fatigue;
+    const [heading, message] = {
+      pain: ['有不适标记', '近 7 天有 ' + recent.pain.size + ' 天标记不适。请先查看日历中的记录与备注。'],
+      sparse: ['记录不足', '在记组时填写 RPE，便于比较不同训练日的用力程度。'],
+      high: ['高用力组较多', '至少一半评分达到 RPE 9。回看这些组的完成质量和休息记录。'],
+      rising: ['主观用力上升', '相比前 7 天，平均 RPE 上升至少 1，正式组数没有减少。'],
+      steady: ['未触发用力提示', '记录仅反映已填写的训练感受，无法判断身体是否已恢复。']
+    }[signal];
+    $('fatigueSignal').textContent = heading;
+    $('fatigueSignal').dataset.state = signal;
+    $('fatigueFacts').textContent = 'RPE 已填 ' + recent.rated + '/' + recent.sets + ' 组 · 高用力 ' + recent.high +
+      ' 组 · 平均 ' + (mean?.toFixed(1) || '—') + ' · 前期 ' + (previousMean?.toFixed(1) || '—');
+    $('fatigueAdvice').textContent = message;
+    $('effortDays').replaceChildren(...fatigue.flags.map(flag => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'coach-act';
+      button.textContent = [flag.date.slice(5), flag.pain ? '不适' : '', flag.high ? '高用力 ' + flag.high + ' 组' : ''].filter(Boolean).join(' · ') + ' ›';
+      button.onclick = () => {
+        heatmapMonthStart = flag.date.slice(0, 7) + '-01';
+        heatmapDate = flag.date;
+        renderTrainingHeatmap();
+        $('heatmapDetailDate').focus();
+      };
+      return button;
+    }));
+    function drawMuscles() {
+      const field = $('muscleMetric').value;
+      const rows = report.muscles.filter(m => m[field] > 0).sort((a,b) => b[field] - a[field]);
+      const box = $('muscleBars');
+      box.replaceChildren(...rows.map(m => {
+        const row = document.createElement('div'), label = document.createElement('span');
+        const bar = document.createElement('progress'), amount = document.createElement('b');
+        label.textContent = Fig.MUSCLE_LABEL[m.group] || '未分类';
+        bar.setAttribute('aria-label', label.textContent);
+        bar.max = rows[0][field];
+        bar.value = m[field];
+        amount.textContent = metricNumber(m[field]) + (field === 'sets' ? ' 组' : ' kg·次');
+        row.append(label, bar, amount);
+        return row;
+      }));
+      if (!rows.length) box.textContent = field === 'sets' ? '尚无正式组' : '暂无带负重的次数记录';
+      $('muscleNote').textContent = field === 'sets' ? '每个参与肌群各记 1 组，不能相加当作总组数。' :
+        '重量 × 次数按动作标注的肌群均分。单侧不翻倍，计时与距离不折算。';
+    }
+    $('muscleMetric').onchange = drawMuscles;
+    drawMuscles();
+    $('recentRecordTitle').textContent = '近期突破 · ' + events.length + ' 项';
+    const links = $('recordLinks');
+    links.replaceChildren(...events.slice(0, 10).map(event => {
+      const button = document.createElement('button');
+      button.className = 'coach-act';
+      button.type = 'button';
+      button.textContent = event.date.slice(5) + ' · ' + (EX[event.id]?.name || event.id) + ' · ' + event.label +
+        ' ' + event.before + ' → ' + event.value + ' ' + event.unit;
+      button.onclick = () => {
+        const choice = $('historyExercise');
+        choice.value = event.id;
+        choice.onchange();
+        $('historyDate').value = event.date;
+        $('historyDate').onchange();
+        $('prSummary').parentElement.open = true;
+        $('prSummary').focus();
+      };
+      return button;
+    }));
+    if (!events.length) links.textContent = '首次成绩建立基线，突破后可在这里查看。';
+    $('performanceSpan').onchange = () => renderDashboard(history);
+  }
+  $('jumpCalendar').onclick = () => $('trainingHeatmapTitle').focus();
   const currentHeatmapMonth = todayISO.slice(0, 7) + '-01';
+  const lastCalendarMonth = iso(addDays(fromISO(todayISO), 84)).slice(0, 7) + '-01';
+  $('heatmapToday').onclick = () => {
+    heatmapMonthStart = currentHeatmapMonth;
+    heatmapDate = todayISO;
+    renderTrainingHeatmap();
+  };
+  $('openCalendarDay').onclick = () => {
+    selectTrainingDate(heatmapDate);
+    goPage('train');
+    $('weekStrip').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  };
   let heatmapMonthStart = currentHeatmapMonth;
   let heatmapDate = '';
   let heatmapProfile = '';
@@ -2244,7 +2358,7 @@
     const month = fromISO(heatmapMonthStart);
     month.setMonth(month.getMonth() + direction);
     const next = iso(month);
-    if (next > currentHeatmapMonth) return;
+    if (next > lastCalendarMonth) return;
     heatmapMonthStart = next;
     heatmapDate = '';
     renderTrainingHeatmap();
@@ -2255,15 +2369,23 @@
   function showHeatmapDay(date, day) {
     heatmapDate = date;
     $('heatmapDetailDate').textContent = trainingDate(date);
-    $('heatmapDetailStatus').textContent = day.sets ? `${day.sets} 组正式训练` :
+    $('calendarPlan').textContent = PL ? '当前课表 · ' + sessionOf(date).title : '尚未生成课表';
+    $('openCalendarDay').hidden = !PL;
+    $('heatmapDetailStatus').textContent = date > todayISO ? '计划预览' : day.sets ? `${day.sets} 组正式训练` :
       day.level ? '已记录活动' : '这天没有训练记录';
     const lines = [];
     const exerciseName = id => EX[id]?.name || id;
     if (day.completed) lines.push('已标记当日训练完成');
     for (const [id, count] of day.exercises) {
-      const times = store.logs.filter(rec => rec.d === date && rec.id === id)
-        .flatMap(setsOfRecord).filter(set => set.unit === '秒').map(set => set.r);
-      lines.push(`${exerciseName(id)} · ${count ? count + ' 组' : '已打卡'}` + (times.length ? ' · '+times.join(' / ')+' 秒' : ''));
+      const sets = store.logs.filter(rec => rec.d === date && rec.id === id).flatMap(setsOfRecord);
+      const times = sets.filter(set => set?.unit === '秒').map(set => set.r);
+      const hard = sets.filter(set => set?.r > 0 && set.rpe >= 9 && set.rpe <= 10).length;
+      lines.push(`${exerciseName(id)} · ${count ? count + ' 组' : '已打卡'}` + (times.length ? ' · '+times.join(' / ')+' 秒' : '') + (hard ? ' · 高用力 ' + hard + ' 组' : ''));
+    }
+    const discomfort = store.logs.filter(l => l.d === date && l.pain).map(l => exerciseName(l.id));
+    if (discomfort.length) lines.push('标记不适 · ' + [...new Set(discomfort)].join('、'));
+    for (const [id, note] of Object.entries(store.sessionNotes[date] || {})) {
+      if (typeof note === 'string' && note) lines.push(exerciseName(id) + ' · ' + note);
     }
     for (const lift of day.lifts) lines.push(`主项 · ${exerciseName(lift.id)} · ${lift.w} kg × ${lift.r} 次`);
     if (day.practice) lines.push('篮球队训');
@@ -2292,22 +2414,20 @@
     const first = fromISO(heatmapMonthStart);
     const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const offset = (first.getDay() + 6) % 7;
-    const weeks = Math.ceil((offset + length) / 7);
     const dates = Array.from({ length }, (_, index) => iso(addDays(first, index)));
     const recordedDates = dates.filter(date => date <= todayISO);
-    const days = TrainingTools.summarizeTrainingDays(recordedDates, store, setsOfRecord);
+    const days = TrainingTools.summarizeTrainingDays(dates, store, setsOfRecord);
     const active = recordedDates.filter(date => days.get(date).level > 0);
-    const totalSets = [...days.values()].reduce((sum, day) => sum + day.sets, 0);
+    const totalSets = recordedDates.reduce((sum, date) => sum + days.get(date).sets, 0);
     const selected = days.has(heatmapDate) ? heatmapDate :
-      active.at(-1) || (days.has(todayISO) ? todayISO : recordedDates[0]);
+      (days.has(todayISO) ? todayISO : active.at(-1) || dates[0]);
     $('heatmapMonth').textContent = `${first.getFullYear()} 年 ${first.getMonth() + 1} 月`;
     $('heatmapSummary').textContent = `${active.length} 天有训练记录 · ${totalSets} 组正式训练`;
-    $('heatmapNext').disabled = heatmapMonthStart === currentHeatmapMonth;
+    $('heatmapNext').disabled = heatmapMonthStart === lastCalendarMonth;
 
     const grid = $('heatmapGrid');
     const focusedDate = grid.contains(document.activeElement) ? document.activeElement.dataset.date : '';
     const fragment = document.createDocumentFragment();
-    grid.style.setProperty('--heatmap-weeks', weeks);
     function label(text, col, row) {
       const element = document.createElement('span');
       element.className = 'heatmap-axis';
@@ -2317,12 +2437,7 @@
       element.setAttribute('aria-hidden', 'true');
       fragment.append(element);
     }
-    for (let week = 0; week < weeks; week++) {
-      const firstDay = Math.max(1, week * 7 - offset + 1);
-      const lastDay = Math.min(length, (week + 1) * 7 - offset);
-      label(`${firstDay}–${lastDay}`, week + 2, 1);
-    }
-    for (let i = 0; i < 7; i++) label(WEEKDAYS[(i + 1) % 7], 1, i + 2);
+    for (let i = 0; i < 7; i++) label(WEEKDAYS[(i + 1) % 7], i + 1, 1);
 
     let selectedCell = null, focusedCell = null;
     dates.forEach((date, index) => {
@@ -2330,15 +2445,17 @@
       const cell = document.createElement('button');
       const day = days.get(date);
       const dateLabel = trainingDate(date);
-      const description = !day ? '未来日期' : day.sets ? `${day.sets} 组正式训练` : day.level ? '有训练记录' : '无记录';
+      const planned = PL && sessionOf(date);
+      const description = date > todayISO ? '计划预览' : day.sets ? `${day.sets} 组正式训练` : day.level ? '有训练记录' : '无记录';
       cell.type = 'button';
       cell.className = 'heatmap-cell';
       cell.textContent = index + 1;
       cell.dataset.date = date;
       cell.dataset.level = day?.level || 0;
-      cell.style.gridColumn = Math.floor(slot / 7) + 2;
-      cell.style.gridRow = slot % 7 + 2;
-      cell.title = dateLabel + ' · ' + description;
+      cell.style.gridColumn = slot % 7 + 1;
+      cell.style.gridRow = Math.floor(slot / 7) + 2;
+      if (planned?.gym || planned?.ex?.length) cell.classList.add('planned');
+      cell.title = dateLabel + ' · ' + description + (planned ? ' · ' + planned.title : '');
       cell.setAttribute('aria-label', cell.title);
       cell.disabled = !day;
       if (date === todayISO) cell.setAttribute('aria-current', 'date');
@@ -2469,6 +2586,7 @@
 
   function renderExerciseHistory() {
     const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
+    renderDashboard(history);
     const choice = $('historyExercise'), date = $('historyDate');
     const sameProfile = choice.dataset.profile === profiles.active;
     const selected = sameProfile ? choice.value : '';

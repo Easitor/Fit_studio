@@ -2,7 +2,7 @@
 
 ## 基线和决策
 
-检查起点为 main 的 b92690d。GitHub 最新 Release 为 1.0.0，原标签指向 712cf66，后补 ZIP 的文件名标明 b92690d。复现需注明提交号。检查覆盖 README、前后端模块、SQLite 和 Supabase 脚本、迁移、缓存、自动化测试、CI、Docker、Render、Pages 和维护文档。起点在 Node 26.13.1 上有 23 条核心 PASS，发布检查通过。详见 [测试报告](TEST_REPORT.md)。
+检查起点为 main 的 b92690d。检查时 GitHub Release 为 1.0.0，原标签指向 712cf66，后补 ZIP 的文件名标明 b92690d。复现需注明提交号。检查覆盖 README、前后端模块、SQLite 和 Supabase 脚本、迁移、缓存、自动化测试、CI、Docker、Render、Pages 和维护文档。起点在 Node 26.13.1 上有 23 条核心 PASS，发布检查通过。详见 [测试报告](TEST_REPORT.md)。
 
 评分为审查判断，范围 1–5。用户、安全和维护分越高收益越大，难度分越高成本越高。优先解决无法恢复的数据丢失、隐私和回归，再处理需改变协议的长期工作。没有采用虚构的用户统计。
 
