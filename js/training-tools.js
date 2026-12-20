@@ -169,6 +169,32 @@ const TrainingTools = (() => {
     return history;
   }
 
+  // 按本地日历日期的序号划分等长窗口，不受夏令时和浏览器时区影响。
+  function exerciseTrend(days, end, span, fallback) {
+    const until = Date.parse(end);
+    const period = () => ({ days: 0, sets: 0, peak: 0, painDays: 0, amounts: new Map(), volume: new Map() });
+    const current = period(), previous = period();
+    for (const day of days) {
+      const age = (until - Date.parse(day.date)) / 86400000;
+      if (!Number.isInteger(age) || age < 0 || age >= span * 2) continue;
+      const target = age < span ? current : previous;
+      if (day.pain) target.painDays++;
+      if (!day.sets.length) continue;
+      target.days++;
+      for (const set of day.sets) {
+        const unit = set.unit || fallback;
+        const r = Number(set.r), w = Number(set.w || 0);
+        target.sets++;
+        target.peak = Math.max(target.peak, w);
+        if (!['次', '次/侧', '秒', '米'].includes(unit)) continue;
+        target.amounts.set(unit, (target.amounts.get(unit) || 0) + r);
+        if (w > 0 && unit.startsWith('次')) target.volume.set(unit, (target.volume.get(unit) || 0) + w * r);
+      }
+    }
+    const date = offset => new Date(until - offset * 86400000).toISOString().slice(0, 10);
+    return { current, previous, start: date(span - 1), previousStart: date(2 * span - 1), previousEnd: date(span) };
+  }
+
   function summarizeTrainingDays(dates, store, setsOf) {
     const days = new Map(dates.map(date => {
       const checks = Array.isArray(store.exDone[date]) ? store.exDone[date].filter(id => typeof id === 'string') : [];
@@ -207,5 +233,5 @@ const TrainingTools = (() => {
     return days;
   }
 
-  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory };
+  return { minutesFor, shorten, loadPlates, plateDefaults, warmupSteps, summarizeWeek, summarizeTrainingDays, exerciseHistory, exerciseTrend };
 })();

@@ -574,6 +574,24 @@
           </div>
           <p id="historySummary"></p>
           <div id="historyBars" aria-label="按训练日期查看正式组数" role="group"></div>
+          <section class="trend-card" aria-labelledby="trendTitle">
+            <div class="trend-head">
+              <h4 id="trendTitle">训练趋势</h4>
+              <select id="trendSpan" aria-label="趋势对比周期">
+                <option value="7">近 7 天</option>
+                <option value="28">近 28 天</option>
+              </select>
+            </div>
+            <div id="trendReport" aria-live="polite">
+              <p id="trendRange"></p>
+              <table aria-label="当前动作两期对比">
+                <thead><tr><th scope="col">指标</th><th scope="col">本期</th><th scope="col">上期</th></tr></thead>
+                <tbody id="trendRows"></tbody>
+              </table>
+              <p id="trendInsight"></p>
+              <small id="trendNote"></small>
+            </div>
+          </section>
           <div class="history-days" id="historyDays" aria-live="polite"></div>
         </div>
       </section>

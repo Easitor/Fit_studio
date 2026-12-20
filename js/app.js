@@ -2405,6 +2405,40 @@
     showHistoryDays($('logHistoryDays'), id, days.slice(0, 2));
   };
 
+  function renderTrend(days, end, id) {
+    const span = Number($('trendSpan').value);
+    const fallback = PL && Object.hasOwn(EX, id) ? setUnit(EX[id].prepRx || getRx(id)) : '';
+    const { current: a, previous: b, start, previousStart, previousEnd } =
+      TrainingTools.exerciseTrend(days, end, span, fallback);
+    $('trendRange').textContent = '本期 ' + start + ' 至 ' + end + ' · 上期 ' + previousStart + ' 至 ' + previousEnd;
+    const body = $('trendRows');
+    body.replaceChildren();
+    function row(label, now, before) {
+      const tr = body.insertRow();
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = label;
+      tr.append(heading);
+      for (const value of [now, before]) {
+        tr.insertCell().textContent = Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '—';
+      }
+    }
+    row('训练天数', a.days, b.days);
+    row('正式组', a.sets, b.sets);
+    if (a.peak || b.peak) row('最大重量 kg', a.peak || null, b.peak || null);
+    for (const unit of new Set([...a.amounts.keys(), ...b.amounts.keys()])) {
+      row('总量 · ' + unit, a.amounts.get(unit), b.amounts.get(unit));
+      if (a.volume.has(unit) || b.volume.has(unit)) row('容量 kg·' + unit, a.volume.get(unit), b.volume.get(unit));
+    }
+    const delta = a.sets - b.sets;
+    const change = delta === 0 ? '组数与上期持平' : '比上期' + (delta > 0 ? '多 ' : '少 ') + Math.abs(delta) + ' 组';
+    $('trendInsight').textContent = a.painDays ? '本期有 ' + a.painDays + ' 天标记不适，请先回看当日记录和备注。'
+      : !a.days || !b.days ? '缺少可对比的训练记录，暂不判断变化。'
+      : change + (a.days === b.days ? '，训练天数相同。可对照各组的重量和 RPE。'
+        : '，训练天数也有变化。平均每次训练日 ' + (a.sets / a.days).toFixed(1) + ' 组，上期 ' + (b.sets / b.days).toFixed(1) + ' 组。');
+    $('trendNote').textContent = '仅统计该动作已记录的正式组。容量按重量 × 次数累加，单侧不翻倍。— 表示无对应数据。';
+  }
+
   function renderExerciseHistory() {
     const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
     const choice = $('historyExercise'), date = $('historyDate');
@@ -2424,7 +2458,9 @@
       const bars = $('historyBars');
       bars.replaceChildren();
       $('historyDays').replaceChildren();
+      $('trendSpan').onchange = null;
       if (!days.length) return;
+      $('trendSpan').onchange = () => renderTrend(days, date.value, choice.value);
       const recent = days.slice(0, 6).reverse();
       const max = Math.max(1, ...recent.map(day => day.sets.length));
       $('historySummary').textContent = '共 ' + days.length + ' 天 · 近 ' + recent.length + ' 个训练日的正式组数';
@@ -2441,6 +2477,7 @@
       }
       date.onchange = () => {
         for (const button of bars.children) button.setAttribute('aria-pressed', String(button.value === date.value));
+        $('trendSpan').onchange();
         const index = date.selectedIndex;
         showHistoryDays($('historyDays'), choice.value, days.slice(index, index + 2));
       };

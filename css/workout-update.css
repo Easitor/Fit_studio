@@ -154,6 +154,16 @@
 .history-filters label { display:grid; gap:5px; flex:1 1 130px; min-width:0; font-size:13px; color:var(--dim) }
 .history-filters select { width:100%; min-width:0; height:42px; margin:0; background:#101a22; color:var(--txt);
   border:1px solid var(--line2); border-radius:10px; padding:0 7px; font-size:14px }
+.trend-card { background:#101a21; border:1px solid var(--line); padding:12px; margin-bottom:12px; border-radius:12px }
+.trend-head { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.trend-head select { min-height:44px; width:auto; background:#17232b; color:var(--txt); padding:6px 10px; border:1px solid var(--line); border-radius:9px }
+#trendReport { font-size:13px; overflow-wrap:anywhere; line-height:1.55; font-variant-numeric:tabular-nums }
+#trendReport table { width:100%; table-layout:fixed; border-collapse:collapse; margin:8px 0 }
+#trendReport th, #trendReport td { border-bottom:1px solid var(--line); padding:6px 0; text-align:right; white-space:normal }
+#trendReport th:first-child { width:44%; text-align:left; font-weight:400 }
+#trendReport tr > :nth-child(2) { color:var(--green2); font-weight:700 }
+#trendNote, #trendRange, #trendReport th { color:var(--dim) }
+#trendNote { display:block; font-size:12px; margin-top:5px }
 #historySummary, .history-days { font-size:13px; color:var(--dim) }
 #historyBars { display:flex; gap:4px; margin:8px 0 14px; font-variant-numeric:tabular-nums }
 #historyBars button { flex:1; max-width:110px; min-width:0; display:flex; flex-direction:column; justify-content:end;

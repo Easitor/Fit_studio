@@ -58,6 +58,29 @@ assert.equal(earlier.get('plank')[0].sets[0].r, 30);
 assert.equal(records[1].sets.length, 3);
 console.log('PASS exercise history, same-day grouping, prior dates, legacy sets and pain flags');
 
+const periods = [
+  { date: '2026-03-10', sets: [{ w: 200, r: 10 }] },
+  { date: '2026-03-09', sets: [{ w: 15, r: 5 }, { w: 20, r: 6, unit: '次/侧' }] },
+  { date: '2026-03-08', sets: [], pain: true },
+  { date: '2026-03-03', sets: [{ w: 30, r: 30, unit: '秒' }, { r: 50, unit: '米' }] },
+  { date: '2026-03-02', sets: [{ w: 10, r: 5 }] },
+  { date: '2026-02-24', sets: [{ w: 10, r: 6 }] },
+  { date: '2026-02-23', sets: [{ w: 10, r: 8 }] }
+];
+const trend = T.exerciseTrend(periods, '2026-03-09', 7, '次');
+assert.equal(trend.previousStart, '2026-02-24');
+assert.equal(trend.current.sets, 4);
+assert.equal(trend.current.days, 2);
+assert.equal(trend.current.painDays, 1);
+assert.equal(trend.current.volume.get('次'), 75);
+assert.equal(trend.current.volume.get('次/侧'), 120);
+assert.equal(trend.current.volume.size, 2);
+assert.equal(trend.current.amounts.get('秒'), 30);
+assert.equal(trend.current.amounts.get('米'), 50);
+assert.equal(trend.previous.volume.get('次'), 110);
+assert.equal(T.exerciseTrend(periods, '2026-03-09', 28, '次').current.sets, 7);
+console.log('PASS rolling trends, calendar boundaries, pain-only days and unit isolation');
+
 const context = { reference: day, scope: 'week', lowerKeys: [], catalog: EX, sessions: PLAN.SESSIONS,
   days: [{ target: day, date: day, label: '周一', weekday: 1, session: 'A',
     exercises: [{ id: 'bb-squat', sets: 4, reps: '8' }] }] };
