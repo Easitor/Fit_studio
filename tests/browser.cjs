@@ -22,8 +22,8 @@ async function main() {
   const errors = [];
   try {
     console.log('Browser', browser.version());
-    async function open(width, height) {
-      const context = await browser.newContext({ viewport: { width, height } });
+    async function open(width, height, touch = false) {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
       const page = await context.newPage();
       page.setDefaultTimeout(7000);
       page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
@@ -332,7 +332,7 @@ async function main() {
     await partner.context().close();
     console.log('PASS mobile offline leave removes partner cache and keeps personal records');
 
-    const mobile = await open(390, 844);
+    const mobile = await open(390, 844, true);
     await mobile.click('.bn-item[data-page="library"]');
     await mobile.waitForFunction(() => document.querySelectorAll('#libGrid canvas').length === 43);
     await mobile.waitForFunction(() => {
@@ -460,6 +460,15 @@ async function main() {
     await mobile.fill('#quickWeight', '11.5');
     await mobile.click('#weightUp');
     assert.equal(await mobile.inputValue('#quickWeight'), '14');
+    await mobile.selectOption('#weightStep', '0.5');
+    await mobile.tap('#weightUp');
+    assert.equal(await mobile.inputValue('#quickWeight'), '14.5');
+    await mobile.tap('#weightDown');
+    assert.equal(await mobile.inputValue('#quickWeight'), '14');
+    await mobile.press('#quickWeight', 'Enter');
+    assert.ok(await mobile.locator('#quickReps').evaluate(el => el === document.activeElement));
+    await mobile.press('#quickReps', 'Enter');
+    assert.ok(await mobile.isHidden('#restTimer'));
     await mobile.fill('#quickReps', '1');
     await mobile.click('#amountDown');
     assert.equal(await mobile.inputValue('#quickReps'), '1');
@@ -474,9 +483,48 @@ async function main() {
     assert.equal(await mobile.locator('#logHistoryDays article').count(), 2);
     assert.equal(await mobile.inputValue('#quickWeight'), '14');
     await mobile.fill('#quickReps', '8');
-    await mobile.click('#logQuickSave');
+    await mobile.setViewportSize({ width: 320, height: 568 });
+    const dockY = (await mobile.locator('#logQuickSave').boundingBox()).y;
+    await mobile.locator('#logScroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const dock = await mobile.locator('#logQuickSave').boundingBox();
+    // 触摸滚动时浏览器可能将坐标取整到相邻的设备像素。
+    assert.ok(Math.abs(dock.y - dockY) < 1);
+    assert.ok(dock.y + dock.height <= 568 && dock.height >= 44);
+    await mobile.tap('#logQuickSave');
     assert.match(await mobile.textContent('#logQuickStatus'), /组已保存/);
+    assert.equal(await mobile.locator('#setMeter').evaluate(el => el.value), 1);
+    assert.ok(await mobile.isDisabled('#logQuickSave'));
+    assert.ok(await mobile.locator('.rest-actions').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await mobile.tap('#btnTimerPause');
+    assert.equal(await mobile.textContent('#btnTimerPause'), '继续');
+    await mobile.tap('#btnTimerPlus');
+    const left = await mobile.textContent('#timerText');
+    await mobile.tap('#logClose');
+    const timerBox = await mobile.locator('#restTimer').boundingBox();
+    assert.ok(timerBox.y + timerBox.height <= (await mobile.locator('.bottom-nav').boundingBox()).y);
     await mobile.reload();
+    await mobile.waitForSelector('#restTimer');
+    assert.equal(await mobile.textContent('#timerText'), left);
+    assert.equal(await mobile.textContent('#btnTimerPause'), '继续');
+    await mobile.locator('#weekStrip > *').nth(4).tap();
+    await mobile.locator('.s-log').first().tap();
+    assert.equal(await mobile.inputValue('#weightStep'), '0.5');
+    await mobile.tap('#btnTimerPause');
+    assert.equal(await mobile.textContent('#btnTimerPause'), '暂停');
+    await mobile.tap('#btnTimer');
+    await mobile.tap('#logQuickSave');
+    assert.equal(await mobile.locator('#setMeter').evaluate(el => el.value), 2);
+    await mobile.tap('#logUndoSet');
+    assert.ok(await mobile.isHidden('#restTimer'));
+    assert.equal(await mobile.locator('#setMeter').evaluate(el => el.value), 1);
+    assert.equal(await mobile.evaluate(() => sessionStorage.getItem('fitstudio_rest_v1')), null);
+    await mobile.tap('#logDetailsBtn');
+    assert.ok(await mobile.isHidden('#logQuickSave'));
+    await mobile.tap('#logQuickBack');
+    assert.ok(await mobile.isVisible('#logQuickSave'));
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    await mobile.reload();
+    console.log('PASS mobile touch dock, offline rest recovery, weight step preference and undo');
     assert.ok(await mobile.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_v1')).logs
       .some(log => log.sets?.some(set => set.w === 14 && set.r === 8))));
     console.log('PASS offline quick set persists after mobile reload');
