@@ -648,52 +648,71 @@ body::after{opacity:.35}
 
 #logModal{z-index:80}
 body.logging-workout{overflow:hidden}
-.workout-log{width:min(530px,100%);background:#10191e;padding:20px;max-height:90dvh;overscroll-behavior:contain}
-.workout-log-head{display:flex;justify-content:space-between;align-items:start;gap:8px;margin-bottom:16px}
-.workout-log-head h2{font-size:clamp(1.45rem,5vw,1.9rem);line-height:1.25;margin:3px 0 7px}
-.workout-log-head #logTarget,.quick-last{font-size:.875rem;color:#b4c1ca;line-height:1.5}
-#logClose{min-width:44px;min-height:44px;flex-shrink:0}
-.quick-set-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 0 8px}
-.quick-set-head h3{font-size:1.15rem}
-#logSetProgress{font-size:.875rem;color:var(--green2);font-variant-numeric:tabular-nums}
-.quick-set-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.quick-set-fields label{font-size:.875rem;color:#becad1}
-.quick-set-fields input,.quick-set-fields select{
-  display:block;width:100%;min-height:54px;margin-top:5px;padding:8px 10px;border:1px solid #3b4a52;border-radius:10px;
-  font-weight:700;font-size:1.25rem;font-variant-numeric:tabular-nums;color:var(--txt);background:#17232b;
+.workout-log{
+  --gutter:18px;display:flex;flex-direction:column;width:min(510px,100%);background:#10191e;
+  padding:0;max-height:90dvh;overflow:hidden;overscroll-behavior:contain
 }
-.quick-adjust{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
-.quick-adjust button{min-height:44px;border:1px solid #3b4a52;border-radius:10px;background:#17232b;
-  color:var(--green2);font:inherit;font-size:.875rem;font-weight:600;padding:3px;touch-action:manipulation}
-.quick-adjust button:active{background:#254337}
-#usePriorSet{min-height:44px;margin-top:6px}
-.quick-last{margin:9px 0 13px}
-.quick-log-actions{display:flex;flex-wrap:wrap;gap:8px}
-.quick-log-actions .btn{min-height:48px;padding:10px 13px;font-size:1rem}
-#logQuickSave{flex:1}
-#logQuickSave:disabled{background:#21352c;color:#a6c5b7;opacity:1;box-shadow:none;cursor:default}
-.quick-saved{min-height:23px;padding-top:4px;font-size:.875rem;color:#a5d7bc}
-.quick-secondary-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
-.quick-secondary-actions .btn,.quick-back{min-height:44px}
+.workout-log-head{display:flex;align-items:center;gap:8px;padding:14px var(--gutter) 10px;border-bottom:1px solid var(--line)}
+.workout-log-head div{flex:1;min-width:0}
+.workout-log-head h2{font-size:1.35rem;line-height:1.25;margin-top:3px;overflow-wrap:anywhere}
+.workout-log-head .training-date{font-size:.8rem}
+#logClose,#logShowDemo{min-width:44px;min-height:44px;padding:0 10px;flex-shrink:0}
+#logShowDemo{color:var(--green2);font-weight:700}
+.log-scroll{flex:auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px var(--gutter);scroll-padding:10px}
+#logTarget,.quick-last{font-size:.875rem;color:#b4c1ca;line-height:1.45}
+.quick-set-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:10px 0 6px}
+.quick-set-head h3{font-size:1.1rem}
+#logSetProgress{font-size:.875rem;color:var(--green2);font-variant-numeric:tabular-nums}
+#setMeter,#restMeter{display:block;width:100%;height:5px;accent-color:var(--green);border:0;border-radius:6px;overflow:hidden}
+#setMeter{margin-bottom:12px}
+:is(#setMeter,#restMeter)::-webkit-progress-bar{background:#30433f}
+:is(#setMeter,#restMeter)::-webkit-progress-value{background:var(--grad)}
+.quick-adjust{display:grid;grid-template-columns:auto 52px minmax(0,1fr) 52px;align-items:center;gap:9px 6px}
+.quick-adjust label,.quick-options label{font-weight:650;color:#c4d4db;font-size:.93rem}
+.quick-adjust label{padding-right:6px}
+.quick-adjust small{color:#a6c5b7}
+.quick-adjust button,.quick-adjust input,.quick-options select{
+  height:54px;min-width:0;border:1px solid #35454e;border-radius:13px;background:#18252e;color:var(--txt);
+  font-weight:700;font-variant-numeric:tabular-nums;text-align:center
+}
+.quick-adjust button{font-size:1.6rem;color:var(--green2);background:#18342b;border-color:#2b5444}
+.quick-adjust input{width:100%;appearance:textfield;font-size:1.6rem;font-weight:750;background:#0b1319}
+.quick-adjust input::-webkit-inner-spin-button{appearance:none}
+.quick-options,.quick-options label{display:flex;align-items:center;gap:8px}
+.quick-options{margin-top:10px;gap:16px}
+.quick-options label{flex:1;min-width:0;font-size:.875rem}
+.quick-options select{flex:1;height:44px;font-size:1rem;padding:0 4px;border-radius:10px}
+.quick-last{margin:10px 0}
+#usePriorSet,#logDetailsBtn{min-height:44px;margin-bottom:4px;padding:6px 10px;font-size:.875rem}
+#usePriorSet{margin-right:4px}
+.log-dock{flex:none;background:#10191e;border-top:1px solid #2e3e46;padding:8px var(--gutter) 12px}
+.log-dock:has(#logQuickSave[hidden]):not(:has(#restTimer:not([hidden]))){display:none}
+#quickFeedback{display:flex;gap:6px;align-items:center}
+#quickFeedback:has(.quick-saved:not(:empty),button:not([hidden])){margin-bottom:6px}
+#quickFeedback button{min-height:44px;min-width:44px;padding:4px 8px;white-space:nowrap}
+#logFinishExercise{color:var(--green2)}
+.quick-saved{flex:1;font-size:.875rem;color:#a5d7bc;overflow-wrap:anywhere}
+#logQuickSave{width:100%;min-height:54px;padding:10px;font-size:1.05rem;box-shadow:none}
+#logQuickSave:disabled{display:none}
+.workout-log button,.rest-timer button,.training-primary button{touch-action:manipulation}
+.workout-log button:active,.rest-timer button:active,.training-primary button:active{filter:brightness(.78)}
 .quick-back{margin-bottom:12px}
 .workout-log .set-row{gap:5px}
 .workout-log .set-row input,.workout-log .set-row select{min-width:0;min-height:44px;font-size:1rem}
 .workout-log .set-row .sdel{min-width:44px;min-height:44px}
 .workout-log #logDetails .session-foot{flex-wrap:wrap}
 .workout-log #logDetails .session-foot button{min-height:44px}
-.rest-timer{
-  display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:14px;
-  background:#162b25;border:1px solid #38634f;color:#d4f4e1;
-}
-#trainingTimerHome .rest-timer{position:fixed;right:20px;bottom:24px;z-index:62;max-width:calc(100% - 40px);box-shadow:0 10px 30px #0009}
-.rest-time{flex:1;min-width:122px}
-.rest-time span{display:block;font-size:.8rem}
-.rest-time strong{display:block;font-size:1.65rem;line-height:1.1;font-variant-numeric:tabular-nums}
-.rest-actions{display:flex;gap:4px;flex-wrap:wrap}
-.rest-actions .btn{min-height:44px;padding:5px 8px;white-space:nowrap;font-size:.8rem}
-.rest-vibe{font-size:.8rem}
-.rest-vibe input{accent-color:var(--green)}
-body:has(#trainingTimerHome .rest-timer:not([hidden])) .main{padding-bottom:110px}
+.rest-timer{background:#142a23;border:1px solid #345947;border-radius:15px;color:#d4f4e1;padding:0 10px 9px;overflow:hidden}
+#trainingTimerHome .rest-timer{position:fixed;right:20px;bottom:24px;width:375px;max-width:calc(100% - 40px);z-index:62;box-shadow:0 10px 30px #0009}
+.rest-caption,.rest-actions{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.rest-caption{font-size:.8rem;min-height:36px}
+#timerExercise{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vibeControl{flex:none;display:flex;gap:5px;align-items:center;min-height:44px;cursor:pointer}
+#btnVibe{accent-color:var(--green);width:16px;height:16px}
+#timerText{font-size:1.85rem;line-height:1;font-variant-numeric:tabular-nums;flex:1}
+.rest-actions .btn{min-width:46px;min-height:44px;padding:4px 9px;white-space:nowrap;font-size:.9rem;font-weight:700}
+#btnTimer{background:#294d3e;color:#9df2c0;border-color:#366a50}
+body:has(#trainingTimerHome .rest-timer:not([hidden])) .main{padding-bottom:150px}
 .training-hero button:focus-visible,.training-week button:focus-visible,.training-grid :is(button,input,select,summary):focus-visible,
 .workout-log :is(button,input,select):focus-visible,.rest-timer button:focus-visible{outline:2px solid #81edaf;outline-offset:2px}
 .toast{pointer-events:none}
@@ -723,13 +742,38 @@ body:has(#trainingTimerHome .rest-timer:not([hidden])) .main{padding-bottom:110p
   .training-primary .s-name{grid-column:2/-1}
   .training-primary .s-actions .s-log{margin-right:auto;order:-1;min-width:64px}
   .training-primary .s-actions button,.s-check-wrap{min-height:44px}
+  .training-list-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
+  .training-list-tools .btn{padding:4px;font-size:.82rem}
+  #btnPlanAdvisor{grid-column:span 2;order:1}
+  #btnInjuryWeek{order:2}
+  .training-primary .s-actions .s-log{flex:1;max-width:160px;font-size:1rem}
   #logModal{align-items:flex-end;padding:0}
-  .workout-log{border-radius:20px 20px 0 0;max-height:calc(100dvh - env(safe-area-inset-top,0px) - 12px);padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}
-  .workout-log-head{margin-bottom:10px}
-  #trainingTimerHome .rest-timer{left:8px;right:8px;bottom:calc(53px + env(safe-area-inset-bottom,0px));max-width:none}
-  body:has(#trainingTimerHome .rest-timer:not([hidden])) .main{padding-bottom:calc(155px + env(safe-area-inset-bottom,0px))}
-  .rest-time{min-width:104px}
-  .rest-timer{gap:5px 8px;padding:7px 8px}
-  .rest-vibe{flex-basis:100%}
+  .workout-log{--gutter:14px;border-radius:22px 22px 0 0;width:100%;height:790px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px)}
+  .log-dock{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+  #trainingTimerHome .rest-timer{left:8px;right:8px;width:auto;bottom:calc(66px + env(safe-area-inset-bottom,0px));max-width:none}
+  body:has(#trainingTimerHome .rest-timer:not([hidden])) .main{padding-bottom:calc(195px + env(safe-area-inset-bottom,0px))}
+  .logging-workout .toast{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px));width:max-content;max-width:92vw}
   .bottom-nav .bn-lb{font-size:.75rem}
+}
+
+@media(max-width:370px){
+  .workout-log{--gutter:10px}
+  .quick-adjust{grid-template-columns:auto 46px minmax(0,1fr) 46px}
+  .quick-options{gap:10px}
+  .quick-options label{gap:4px}
+  .rest-timer{padding-inline:6px}
+  .rest-actions{gap:4px}
+  .rest-actions .btn{padding:3px;min-width:44px}
+  #timerText{font-size:1.5rem}
+}
+@media(max-height:660px){
+  .workout-log-head{padding-block:7px}
+  .workout-log-head h2{font-size:1.1rem}
+  .quick-adjust input,.quick-adjust button{height:46px}
+  .quick-set-head{margin-top:5px}
+  #setMeter{margin-bottom:7px}
+}
+@media(max-height:420px){
+  .workout-log{display:block;height:auto;overflow:auto}
+  .log-scroll{overflow:visible}
 }

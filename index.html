@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=31">
-  <link rel="stylesheet" href="css/workout-update.css?v=31">
+  <link rel="stylesheet" href="css/style.css?v=32">
+  <link rel="stylesheet" href="css/workout-update.css?v=32">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -972,39 +972,41 @@
       <div>
         <p class="training-date" id="logSessionDate"></p>
         <h2 id="logTitle">训练记录</h2>
-        <p id="logTarget"></p>
       </div>
+      <button class="btn ghost" id="logShowDemo" type="button" aria-label="看动作示范">示范</button>
       <button class="icon-btn" id="logClose" type="button" aria-label="关闭训练记录">✕</button>
     </header>
-    <div class="log-demo-actions"><button class="btn ghost" id="logShowDemo" type="button">看动作示范</button></div>
-    <div id="logTimerSlot"></div>
-    <div id="logQuickPanel"><div id="workClock" hidden></div>
+    <div class="log-scroll" id="logScroll">
+    <p id="logTarget"></p>
+    <div id="logQuickPanel">
       <div class="quick-set-head">
         <h3 id="logSetTitle">第 1 组</h3>
         <span id="logSetProgress"></span>
       </div>
-      <div class="quick-set-fields">
-        <label for="quickWeight">重量（kg）<input id="quickWeight" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
-        <label for="quickReps"><span id="quickRepLabel">次数</span><input id="quickReps" type="number" inputmode="numeric" min="1" step="1"></label>
-        <label for="quickRpe">RPE（可选）<select id="quickRpe"></select></label>
-      </div>
+      <progress id="setMeter" aria-label="计划组数完成进度" value="0" max="1"></progress>
+      <div id="workClock" hidden></div>
       <div class="quick-adjust" role="group" aria-label="微调本组">
-        <button type="button" id="weightDown" aria-label="减轻 2.5 千克">−2.5 kg</button>
-        <button type="button" id="weightUp" aria-label="增加 2.5 千克">+2.5 kg</button>
-        <button type="button" id="amountDown">−1 次</button>
-        <button type="button" id="amountUp">+1 次</button>
+        <label for="quickWeight">重量 <small>kg</small></label>
+        <button type="button" id="weightDown" aria-label="减少重量">−</button>
+        <input id="quickWeight" type="number" inputmode="decimal" min="0" step="any" placeholder="0" enterkeyhint="next">
+        <button type="button" id="weightUp" aria-label="增加重量">＋</button>
+        <label for="quickReps" id="quickRepLabel">次数</label>
+        <button type="button" id="amountDown" aria-label="减少完成量">−</button>
+        <input id="quickReps" type="number" inputmode="numeric" min="1" step="1" enterkeyhint="done">
+        <button type="button" id="amountUp" aria-label="增加完成量">＋</button>
       </div>
-      <button type="button" class="coach-act" id="usePriorSet" hidden></button>
+      <div class="quick-options">
+        <label>步长
+          <select id="weightStep" aria-label="重量调整步长">
+            <option value="0.5">0.5 kg</option><option value="1">1 kg</option>
+            <option value="2.5" selected>2.5 kg</option><option value="5">5 kg</option>
+          </select>
+        </label>
+        <label>RPE<select id="quickRpe" aria-label="RPE（可选）"></select></label>
+      </div>
       <p id="logLastSet" class="quick-last"></p>
-      <div class="quick-log-actions">
-        <button class="btn primary" id="logQuickSave" type="button">记一组并开始休息</button>
-        <button class="btn ghost" id="logFinishExercise" type="button" hidden>完成该动作</button>
-      </div>
-      <p class="quick-saved" id="logQuickStatus" role="status"></p>
-      <div class="quick-secondary-actions">
-        <button class="btn ghost" id="logUndoSet" type="button" hidden>撤销最后一组</button>
-        <button class="btn ghost" id="logDetailsBtn" type="button" aria-expanded="false" aria-controls="logDetails">组记录与调整</button>
-      </div>
+      <button type="button" class="coach-act" id="usePriorSet" hidden></button>
+      <button class="btn ghost" id="logDetailsBtn" type="button" aria-expanded="false" aria-controls="logDetails">组记录与调整</button>
     </div>
     <details id="logHistory" class="workout-notes">
       <summary>对照前两次训练</summary>
@@ -1060,18 +1062,33 @@
       <button class="btn ghost" id="logClearOv">清除手动调整</button>
     </div>
     </div>
+    </div>
+    <footer class="log-dock">
+      <div id="quickFeedback">
+        <p class="quick-saved" id="logQuickStatus" role="status"></p>
+        <button class="btn ghost" id="logUndoSet" type="button" aria-label="撤销最后一组" hidden>撤销</button>
+        <button class="btn ghost" id="logFinishExercise" type="button" hidden>完成动作</button>
+      </div>
+      <button class="btn primary" id="logQuickSave" type="button">记一组并开始休息</button>
+      <div id="logTimerSlot"></div>
+    </footer>
   </div>
 </div>
 
 <div id="trainingTimerHome">
   <section class="rest-timer" id="restTimer" aria-label="组间休息" hidden>
-    <div class="rest-time"><span id="timerExercise"></span><strong id="timerText"></strong></div>
-    <div class="rest-actions">
-      <button class="btn ghost" id="btnTimerMinus" type="button" aria-label="减少 15 秒">−15 秒</button>
-      <button class="btn ghost" id="btnTimerPlus" type="button" aria-label="增加 15 秒">＋15 秒</button>
-      <button class="btn ghost" id="btnTimer" type="button">结束休息</button>
+    <progress id="restMeter" aria-label="剩余休息时间"></progress>
+    <div class="rest-caption">
+      <span id="timerExercise"></span>
+      <label id="vibeControl" hidden><input id="btnVibe" type="checkbox"> 震动</label>
     </div>
-    <label class="rest-vibe" id="vibeControl" hidden><input id="btnVibe" type="checkbox"> 震动提醒</label>
+    <div class="rest-actions">
+      <strong role="timer" id="timerText"></strong>
+      <button class="btn ghost" id="btnTimerMinus" type="button" aria-label="减少 15 秒">−15</button>
+      <button class="btn ghost" id="btnTimerPlus" type="button" aria-label="增加 15 秒">+15</button>
+      <button class="btn ghost" id="btnTimerPause" type="button">暂停</button>
+      <button class="btn ghost" id="btnTimer" type="button" aria-label="结束休息">结束</button>
+    </div>
   </section>
 </div>
 
@@ -1121,17 +1138,17 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=31"></script>
-<script src="js/motion.js?v=31"></script>
-<script src="js/exercises.js?v=31"></script>
-<script src="js/plan.js?v=31"></script>
-<script src="js/coach.js?v=31"></script>
-<script src="js/sync.js?v=31"></script>
-<script src="js/training-tools.js?v=31"></script>
-<script src="js/account.js?v=31"></script>
-<script src="js/plan-advisor.js?v=31"></script>
-<script src="js/equipment.js?v=31"></script>
-<script src="js/backup.js?v=31"></script>
-<script src="js/app.js?v=31"></script>
+<script src="js/figure.js?v=32"></script>
+<script src="js/motion.js?v=32"></script>
+<script src="js/exercises.js?v=32"></script>
+<script src="js/plan.js?v=32"></script>
+<script src="js/coach.js?v=32"></script>
+<script src="js/sync.js?v=32"></script>
+<script src="js/training-tools.js?v=32"></script>
+<script src="js/account.js?v=32"></script>
+<script src="js/plan-advisor.js?v=32"></script>
+<script src="js/equipment.js?v=32"></script>
+<script src="js/backup.js?v=32"></script>
+<script src="js/app.js?v=32"></script>
 </body>
 </html>

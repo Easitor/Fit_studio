@@ -23,7 +23,7 @@ part('  function quickRecord','  function presetWeight'),
 part('  function readSet','  function refreshAfterLog'),
 part("  $('logQuickSave').onclick","  $('logUndoSet').onclick"),
 part('  let timerInt','  /* iOS Safari'),
-part('  function tickTimer',"  $('btnTimer').onclick"),
+part('  function tickTimer','  /* ---------- 播放器控件'),
 read('sw.js').split("self.addEventListener")[0]
 ].join('\n')
 class NodeMock {
@@ -34,8 +34,13 @@ class NodeMock {
  replaceChildren(){this.children={}} appendChild(x){this.line=x} after(x){this.box=x} click(){this.onclick()}
 }
 let now=10000,beeps=0,alerts=[],saved,logContext={id:'plank',date:'2026-12-13'},selDate=logContext.date,todayISO=selDate,profiles={active:'me'},PL={},lastQuickSaveAt=0
-let els=new NodeMock(),$=id=>els.querySelector(id),document={createElement:()=>new NodeMock(),addEventListener(){}},isRo=()=>false,guard=()=>false,beep=()=>beeps++,vibrate=()=>{},unlockAudio=()=>{},toast=x=>alerts.push(x),setInterval=()=>1,clearInterval=()=>{},canWriteLog=()=>true,recordId=()=>'u',save=()=>saved=JSON.stringify(store),refreshAfterLog=()=>{},getRx=()=>({rest:60}),renderQuickLog=()=>{},store
+let els=new NodeMock(),$=id=>els.querySelector(id),document={createElement:()=>new NodeMock(),addEventListener(){}},isRo=()=>false,guard=()=>false,beep=()=>beeps++,vibrate=()=>{},unlockAudio=()=>{},toast=x=>alerts.push(x),setInterval=()=>1,clearInterval=()=>{},canWriteLog=()=>true,recordId=()=>'u',save=()=>saved=JSON.stringify(store),refreshAfterLog=()=>{},dayRx=()=>({rest:60}),renderQuickLog=()=>{},store
 const Date = { now: () => now }
+const Account = {user:null}
+const session = new Map()
+const sessionStorage = {
+  setItem:(k,v)=>session.set(k,v), getItem:k=>session.get(k), removeItem:k=>session.delete(k)
+}
 let imageCalls=[],Image=class{complete=true;naturalHeight=302}
 module.exports = eval(code+`
 const old={d:'2026-11-12',id:'plank',w:0,r:38}
@@ -54,6 +59,45 @@ assert.equal(beeps,1);assert.equal($('quickReps').value,4);assert.equal(timerEnd
 q('.reset').click();assert.equal(q('[role=timer]').textContent,'0:04');assert.equal(timerId,'wall-sit')
 stopTimer();q('.run').click();now+=2150;q('.run').click();$('quickWeight').value=0;$('logQuickSave').click()
 assert.equal(JSON.parse(saved).logs[0].sets[0].r,2);assert.deepEqual(JSON.parse(saved).logs[1],old);assert.equal(timerId,'plank')
+startTimer('plank',60)
+now+=1250
+$('btnTimerPause').click()
+assert.equal(pausedMs,58750)
+now+=60000
+tickTimer()
+assert.equal($('timerText').textContent,'0:59')
+$('btnTimerPlus').click()
+assert.equal($('timerText').textContent,'1:14')
+const pausedSnapshot=session.get(restKey)
+stopTimer()
+session.set(restKey,pausedSnapshot)
+restoreRest()
+assert.equal(pausedMs,73750)
+$('btnTimerMinus').click()
+$('btnTimerPause').click()
+assert.equal(timerEnd,now+58750)
+const runningSnapshot=session.get(restKey)
+stopTimer()
+now+=5000
+session.set(restKey,runningSnapshot)
+restoreRest()
+assert.equal(restLeft(),53750)
+stopTimer()
+for (const invalid of ['not-json',JSON.stringify({...JSON.parse(pausedSnapshot),profile:'other'}),
+                       JSON.stringify({...JSON.parse(pausedSnapshot),account:'other'}),
+                       JSON.stringify({...JSON.parse(pausedSnapshot),id:'constructor'}),runningSnapshot]) {
+  now+=90000
+  session.set(restKey,invalid)
+  restoreRest()
+  assert.equal(timerId,null)
+  assert.equal(session.has(restKey),false)
+}
+startTimer('plank',10)
+$('btnTimerPause').click()
+$('btnTimerMinus').click()
+assert.equal(timerId,null)
+assert.equal(session.size,0)
+console.log('PASS rest pause, adjust, resume, refresh, expiry and profile isolation')
 const row=new NodeMock();mountStepClock(row,{t:'单车',d:'3分钟'},0,'prep')
 assert.equal(row.box.clock.limit,180);row.box.querySelector('.run').click();now+=61000;tickTimer();updateWorkClocks()
 assert.equal(timerId,null);assert.equal(row.box.querySelector('[role=timer]').textContent,'1:59')

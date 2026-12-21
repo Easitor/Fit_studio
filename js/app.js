@@ -1475,6 +1475,7 @@
   let logContext = null, logTrigger = null, lastQuickSaveAt = 0;
   const RPE_OPTS = '<option value="">RPE</option>' + [5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => `<option value="${v}">${v}</option>`).join('');
   $('quickRpe').innerHTML = RPE_OPTS;
+  $('quickRpe').options[0].text = '可选';
   function setRow(w, r, rpe) {
     const row = document.createElement('div');
     row.className = 'set-row';
@@ -1537,7 +1538,13 @@
     target.value = $('quickWeight').value;
     target.oninput();
   }
-  $('quickWeight').oninput = updateLogPlateTarget;
+  function showPendingSet() {
+    const set = readSet($('quickWeight'), $('quickReps'), $('quickRpe'));
+    const unit = $('quickRepLabel').textContent;
+    $('logQuickStatus').textContent = set ? '待记 · ' + setText(set, unit === '次数' ? '次' : unit) : '';
+  }
+  $('quickWeight').oninput = () => { updateLogPlateTarget(); showPendingSet(); };
+  $('quickReps').oninput = showPendingSet;
   function adjustQuick(field, delta) {
     if (!canWriteLog()) return;
     const input = $(field);
@@ -1549,10 +1556,32 @@
     if (!Number.isFinite(value)) { input.focus(); return; }
     input.value = Math.max(Number(input.min), Number((value + delta).toFixed(6)));
     if (field === 'quickWeight') updateLogPlateTarget();
-    $('logQuickStatus').textContent = '待记录 · ' + input.value + (field === 'quickWeight' ? ' kg' : ' ' + $('quickRepLabel').textContent);
+    showPendingSet();
   }
-  $('weightDown').onclick = () => adjustQuick('quickWeight', -2.5);
-  $('weightUp').onclick = () => adjustQuick('quickWeight', 2.5);
+  const stepKey = 'fitstudio_weight_step_v1';
+  const stepPicker = $('weightStep');
+  const savedStep = readRaw(stepKey);
+  if (Array.from(stepPicker.options).some(o => o.value === savedStep)) stepPicker.value = savedStep;
+  function showStep() {
+    $('weightDown').setAttribute('aria-label', '减轻 ' + stepPicker.value + ' 千克');
+    $('weightUp').setAttribute('aria-label', '增加 ' + stepPicker.value + ' 千克');
+  }
+  showStep();
+  stepPicker.onchange = () => {
+    showStep();
+    try { localStorage.setItem(stepKey, stepPicker.value); } catch { /* 仅本页生效 */ }
+  };
+  $('weightDown').onclick = () => adjustQuick('quickWeight', -Number(stepPicker.value));
+  $('weightUp').onclick = () => adjustQuick('quickWeight', Number(stepPicker.value));
+  for (const input of [$('quickWeight'), $('quickReps')]) {
+    input.onfocus = () => input.select();
+    input.onkeydown = e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      if (input.id === 'quickWeight') $('quickReps').focus();
+      else input.blur();
+    };
+  }
   $('amountDown').onclick = () => adjustQuick('quickReps', -1);
   $('amountUp').onclick = () => adjustQuick('quickReps', 1);
   function renderQuickLog() {
@@ -1567,8 +1596,10 @@
     $('logSetProgress').textContent = `已记 ${sets.length} / ${rx.s} 组`;
     $('logTarget').textContent = `计划 ${rx.s} 组 × ${rx.r}${unit === '次' ? ' 次' : ''} · ${weightText(EX[id], rx)}`;
     $('quickRepLabel').textContent = unit === '次' ? '次数' : unit;
-    $('amountDown').textContent = '−1 ' + unit;
-    $('amountUp').textContent = '+1 ' + unit;
+    $('amountDown').setAttribute('aria-label', '减少 1 ' + unit);
+    $('amountUp').setAttribute('aria-label', '增加 1 ' + unit);
+    $('setMeter').max = rx.s;
+    $('setMeter').value = sets.length;
     const reuse = $('usePriorSet'), same = prior[sets.length];
     reuse.hidden = !same || same.r <= 0 || (same.unit && same.unit !== unit) || unit === '秒';
     if (!reuse.hidden) {
@@ -1613,6 +1644,7 @@
     renderQuickLog();
     if (exerciseUsesBarbell(id)) renderPlateTool($('logPlateFields'), Number($('quickWeight').value));
     $('logModal').classList.add('open');
+    $('logScroll').scrollTop = 0;
     document.body.classList.add('logging-workout');
     document.querySelector('.app').inert = true;
     document.querySelector('.bottom-nav').inert = true;
@@ -1640,6 +1672,9 @@
   }
   function showLogDetails(show) {
     $('logQuickPanel').hidden = show;
+    $('quickFeedback').hidden = show;
+    $('logQuickSave').hidden = show;
+    $('logScroll').scrollTop = 0;
     $('logDetails').hidden = !show;
     $('logDetailsBtn').setAttribute('aria-expanded', String(show));
     if (!show) return;
@@ -1698,7 +1733,7 @@
   $('logDetailsBtn').onclick = () => { if (canWriteLog()) { showLogDetails(true); $('logQuickBack').focus(); } };
   $('logQuickBack').onclick = () => { showLogDetails(false); $('logDetailsBtn').focus(); };
   $('logQuickSave').onclick = () => {
-    if (!canWriteLog() || timerInt !== null || Date.now() - lastQuickSaveAt < 450) return;
+    if (!canWriteLog() || timerId !== null || Date.now() - lastQuickSaveAt < 450) return;
     const clock = $('workClock').clock;
     if (clock && clock.from !== null) {
       $('logQuickStatus').textContent = '请先暂停动作计时，确认实测秒数。';
@@ -1718,9 +1753,10 @@
     lastQuickSaveAt = Date.now();
     writeLog(date, sets, !!rec?.pain, rec?.painAt, rec, true);
     const saved = save();
-    startTimer(id, getRx(id).rest ?? 90);
+    startTimer(id, dayRx(id, date).rest ?? 90);
     refreshAfterLog();
     renderQuickLog();
+    $('logScroll').scrollTop = 0;
     $('logQuickStatus').textContent = saved ? `第 ${sets.length} 组已保存` : '本组暂存在这个页面，请导出备份。';
   };
   $('logUndoSet').onclick = () => {
@@ -1730,7 +1766,7 @@
     if (!rec) return;
     if (sets.length || rec.pain) writeLog(rec.d, sets, rec.pain, rec.painAt, rec, true);
     else store.logs.splice(store.logs.indexOf(rec), 1);
-    if (timerId === logContext.id) stopTimer();
+    if (timerId === logContext.id && timerDate === logContext.date) stopTimer();
     const saved = save();
     refreshAfterLog(); renderQuickLog();
     $('logQuickStatus').textContent = saved ? '已撤销最后一组' : '撤销暂存，请导出备份。';
@@ -1816,24 +1852,68 @@
 
   /* ---------- 组间计时 ---------- */
   let timerInt = null, timerEnd = 0, timerId = null, timerProfile = null, warned = false;
+  const restKey = 'fitstudio_rest_v1';
+  let timerDate = null, pausedMs = 0, timerTotal = 0;
+  const restLeft = () => pausedMs || Math.max(0, timerEnd - Date.now());
   function renderTimer() {
-    const running = timerInt !== null;
-    $('restTimer').hidden = !running;
-    $('btnManualRest').textContent = running ? '查看休息计时' : '休息计时';
-    $('logQuickSave').disabled = running;
-    if (logContext && PL) {
-      const rest = getRx(logContext.id).rest ?? 90;
-      $('logQuickSave').textContent = running ? '休息中' : rest > 0 ? '记一组并开始休息' : '记一组';
+    const active = timerId !== null;
+    $('restTimer').hidden = !active;
+    $('btnManualRest').textContent = active ? '查看计时' : '休息计时';
+    $('logQuickSave').disabled = active;
+    if (!active) {
+      if (logContext && PL) {
+        const { id, date } = logContext;
+        const rest = dayRx(id, date).rest ?? 90;
+        const n = setsOfRecord(quickRecord()).length + 1;
+        $('logQuickSave').textContent = '记第 ' + n + ' 组' + (rest > 0 ? '  ·  休息 ' + rest + ' 秒' : '');
+      }
+      return;
     }
-    if (!running) return;
-    const left = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
-    $('timerExercise').textContent = EX[timerId].name + ' · 组间休息';
-    const display = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    if ($('timerText').textContent !== display) $('timerText').textContent = display;
+    const left = Math.ceil(restLeft() / 1000);
+    $('restMeter').max = Math.ceil(timerTotal / 1000);
+    $('restMeter').value = left;
+    $('timerExercise').textContent = EX[timerId].name + (pausedMs ? ' · 已暂停' : ' · 组间休息');
+    $('btnTimerPause').textContent = pausedMs ? '继续' : '暂停';
+    $('timerText').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  }
+  // 只在启动和手动调整时保存。切回前台按截止时间校准，暂停期间保留余量。
+  function saveRest() {
+    try {
+      if (timerId === null) sessionStorage.removeItem(restKey);
+      else sessionStorage.setItem(restKey, JSON.stringify({
+        id: timerId, profile: timerProfile, account: Account.user?.id ?? null, date: timerDate,
+        end: timerEnd, pausedMs, total: timerTotal
+      }));
+    } catch { /* 隐私模式下仍可在本页计时 */ }
+  }
+  function restoreRest() {
+    let r;
+    try { r = JSON.parse(sessionStorage.getItem(restKey)); } catch { saveRest(); return; }
+    if (!r) return;
+    const left = r.pausedMs || r.end - Date.now();
+    if (!PL || isRo() || r.profile !== profiles.active || r.account !== (Account.user?.id ?? null)
+        || typeof r.id !== 'string' || !Object.hasOwn(EX, r.id)
+        || !Number.isFinite(r.end) || !Number.isFinite(r.pausedMs) || r.pausedMs < 0
+        || !Number.isFinite(r.total) || left <= 0 || left > r.total || r.total > 86400000
+        || Date.now() - r.end > 86400000 || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) {
+      saveRest();
+      return;
+    }
+    timerId = r.id;
+    timerDate = r.date;
+    timerProfile = r.profile;
+    timerTotal = r.total;
+    timerEnd = r.end;
+    pausedMs = r.pausedMs;
+    if (!pausedMs) timerInt = setInterval(tickTimer, 250);
+    renderTimer();
   }
   function stopTimer() {
     clearInterval(timerInt);
-    timerInt = null; timerId = null; timerProfile = null; warned = false;
+    timerInt = timerId = timerProfile = timerDate = null;
+    pausedMs = 0;
+    warned = false;
+    saveRest();
     renderTimer();
   }
   /* iOS Safari 要求 AudioContext 在用户手势中创建/恢复，否则结束提示音被静音。
@@ -1883,40 +1963,67 @@
   renderVibeBtn();
 
   function tickTimer() {
-    if (timerInt === null) return;
-    const left = Math.ceil((timerEnd - Date.now()) / 1000);
+    if (timerId === null) return;
+    const left = Math.ceil(restLeft() / 1000);
     if (left <= 0) {
       stopTimer(); beep(); vibrate([200, 100, 200, 100, 350]);
       toast('休息结束，可以开始下一组');
       return;
     }
-    if (left <= 3 && !warned) { warned = true; vibrate(60); }
-    renderTimer();
+    if (!pausedMs && left <= 3 && !warned) { warned = true; vibrate(60); }
+    if ($('restMeter').value !== left) renderTimer();
   }
   function startTimer(id, sec) {
-    if (sec <= 0) return;
+    if (!Number.isFinite(sec) || sec <= 0) return;
     clearInterval(timerInt);
     unlockAudio();
-    timerEnd = Date.now() + sec * 1000;
+    pausedMs = 0;
+    timerTotal = sec * 1000;
+    timerEnd = Date.now() + timerTotal;
     timerId = id;
+    timerDate = logContext?.date || selDate;
     timerProfile = profiles.active;
     warned = false;
-    timerInt = setInterval(tickTimer, 200);
+    timerInt = setInterval(tickTimer, 250);
+    saveRest();
     vibrate(30);
     renderTimer();
   }
   $('btnTimer').onclick = stopTimer;
+  $('btnTimerPause').onclick = () => {
+    if (timerId === null) return;
+    if (pausedMs) {
+      unlockAudio();
+      timerEnd = Date.now() + pausedMs;
+      pausedMs = 0;
+      timerInt = setInterval(tickTimer, 250);
+    } else {
+      pausedMs = restLeft();
+      if (!pausedMs) return tickTimer();
+      clearInterval(timerInt);
+      timerInt = null;
+    }
+    saveRest();
+    renderTimer();
+  };
   $('btnManualRest').onclick = () => {
     if (!PL || guard()) return;
-    if (timerInt !== null) { $('btnTimer').focus({ preventScroll: true }); return; }
+    if (timerId !== null) { $('btnTimerPause').focus({ preventScroll: true }); return; }
     const all = exList(selDate), done = store.exDone[selDate] || [];
     const id = all.find(item => !done.includes(item)) || all[0];
     if (id) startTimer(id, getRx(id).rest || 90);
   };
   function adjustTimer(dSec) {
-    if (timerInt === null) return;
-    timerEnd += dSec * 1000;
-    if (timerEnd - Date.now() > 3000) warned = false;
+    if (timerId === null) return;
+    const left = restLeft();
+    if (!left) return tickTimer();
+    if (pausedMs) {
+      pausedMs = Math.max(0, left + dSec * 1000);
+      if (!pausedMs) return stopTimer();
+    } else timerEnd += dSec * 1000;
+    timerTotal = Math.max(timerTotal, restLeft());
+    if (restLeft() > 3000) warned = false;
+    saveRest();
     tickTimer();
   }
   $('btnTimerMinus').onclick = () => adjustTimer(-15);
@@ -3566,6 +3673,7 @@
     PL = p.kind === 'me' ? PLAN : (store.planData ? Coach.buildPlan(store.planData) : null);
   }
   renderAll();
+  restoreRest();
   const savedPage = readRaw('fitstudio_page_v1');
   if (location.hash) goPage(location.hash.slice(1));
   else if (PL === null) goPage('quiz');
