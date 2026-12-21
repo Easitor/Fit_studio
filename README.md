@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml)
 
-**[打开 Fit Studio 云同步版](https://easitor-fit-studio.azurewebsites.net/)** · [打开本机版](https://easitor.github.io/Fit_studio/) · [下载 1.1.0 源码](https://github.com/Easitor/Fit_studio/releases/tag/v1.1.0)
+**[打开 Fit Studio 云同步版](https://easitor-fit-studio.azurewebsites.net/)** · [打开本机版](https://easitor.github.io/Fit_studio/) · [下载 1.1.1 源码](https://github.com/Easitor/Fit_studio/releases/tag/v1.1.1)
 
 Fit Studio 是一个中文健身 PWA。两个版本首次完整加载后都支持离线训练和本地计划助手。当前网站未启用联网 AI。
 
