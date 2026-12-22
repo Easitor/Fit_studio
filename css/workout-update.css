@@ -139,6 +139,17 @@
 .account-card details :is(input, select) { min-width: 0; width: 100%; }
 .account-card details output { font-size: 14px; }
 
+.update-banner { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  background:var(--green-bg); border:1px solid var(--green-dk); color:var(--txt); border-radius:14px;
+  padding:10px 12px; margin-bottom:12px; font-size:14px }
+.update-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.update-actions .btn, #bnAppUpdate { min-height:44px }
+.app-update { scroll-margin-top:72px }
+.app-update .update-actions { margin-top:12px }
+#bnNewProfile { margin-bottom:12px }
+#bnAppUpdate { width:100%; margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:8px }
+#moreAppVersion { color:var(--dim); font-size:13px; font-weight:400 }
+
 .phase-jumps { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:10px 0; }
 .phase-jumps span { font-size:13px; color:var(--dim); margin-right:4px; }
 .phase-jumps button { background:#142833; color:#bff9e7; border:1px solid #34535a; padding:6px 10px;

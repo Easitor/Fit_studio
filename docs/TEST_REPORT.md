@@ -1,6 +1,14 @@
-# 测试报告 · 1.1.1
+# 测试报告
 
-移动端版本在 Windows 上使用 Node 26.13.1 验证。npm 11.20.0，Playwright 和无头 Chrome 159.0.8154.108。自动化套件仅用随机合成账号、内存 SQLite、模拟 REST/模型服务与临时浏览器环境。CI 配置覆盖 Ubuntu 的 Node 22.13.0、24、26，核心和 Chromium 任务失败均会令工作流失败。分支保护需另设。本地结果不代表托管 CI 已运行。
+本地使用 Windows、Node 26.13.1、npm 11.20.0、Playwright 和无头 Chrome 159.0.8154.108。自动化套件仅用随机合成账号、内存 SQLite、模拟 REST/模型服务与临时浏览器环境。CI 配置覆盖 Ubuntu 的 Node 22.13.0、24、26，核心和 Chromium 任务失败均会令工作流失败。分支保护需另设。本地结果不代表托管 CI 已运行。
+
+## 首次使用和应用更新（未发布）
+
+本地通过 44 组核心测试、24 组浏览器回归和 4 组双版本更新测试。另在 320、390、1440 像素宽度下检查问卷布局和更新入口。
+
+- `tests/browser.cjs` 覆盖初次创建计划、浏览示例、窄屏输入、必填提示、切换档案保留草稿、保存失败后重试、旧问卷链接、跨标签页切换档案与个人记录隔离。
+- `tests/updates.cjs` 在本机的 `/Fit_studio/` 路径模拟两个资源版本，检查更新下载失败、训练与问卷保护、延后更新、离线激活和多标签页确认。与常规浏览器测试一起在 CI 运行。
+- 另在本机用上一版正式资源模拟升级，旧页面记组并暂停休息后让新版本进入等待。关闭旧页面、重新打开并断网刷新，训练记录和暂停的休息计时仍保留。该过程只覆盖 Chromium 的同一标签页，未验证实体手机和跨浏览器行为。
 
 ## 1.1.1 移动端记组优化
 
@@ -35,6 +43,7 @@ npm install --prefix $qa playwright@1.62.1
 $env:NODE_PATH = Join-Path $qa 'node_modules'
 $env:CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 node tests/browser.cjs
+node tests/updates.cjs
 ```
 
 可选设 `SCREENSHOTS=1` 更新 docs/images 中的训练、动作库与示范截图。测试使用合成档案。切勿对着已登录的生产环境运行测试。
@@ -76,4 +85,4 @@ node tests/browser.cjs
 |生产压测、长期离线冲突、Safari、Firefox、专业动作审阅|未测试|不得据此声明兼容或可上线|
 |直接操作生产库和真实用户记录|跳过|不使用真实数据|
 
-正常运行 npm test 会输出 44 条 PASS，包括缓存版本 32、HTTP 62、43 项连续示意、认证生命周期与模拟 REST。空白模型回复用例会在标准错误输出 `API POST 502`，这是预期的模拟错误。浏览器测试单独运行。另用 `node tests/release.cjs` 验证发布检查规则。发布前的 `npm run check:release` 独立运行，正式版预期退出码为 0，若残留占位符则返回 1。任何断言失败均应检查进程退出码和失败位置。
+正常运行 npm test 会输出 44 条 PASS，包括缓存版本 33、HTTP 62、43 项连续示意、认证生命周期与模拟 REST。空白模型回复用例会在标准错误输出 `API POST 502`，这是预期的模拟错误。浏览器测试单独运行。另用 `node tests/release.cjs` 验证发布检查规则。发布前的 `npm run check:release` 独立运行，正式版预期退出码为 0，若残留占位符则返回 1。任何断言失败均应检查进程退出码和失败位置。

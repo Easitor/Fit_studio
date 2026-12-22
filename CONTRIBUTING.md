@@ -17,6 +17,6 @@
 |课表、动作、历史与备份|tests/domain.cjs，计时和资源清单见 tests/verify.cjs|
 |存储、断网、迟到响应|tests/sync.cjs，使用可控请求与内存键值表|
 |身份、API、空间|tests/accounts.cjs、api.cjs、spaces.cjs，通过 tests/run.cjs 注入隔离配置|
-|手机与 PWA|tests/browser.cjs，按 [测试报告](docs/TEST_REPORT.md) 设置临时工具|
+|手机与 PWA|tests/browser.cjs、tests/updates.cjs，按 [测试报告](docs/TEST_REPORT.md) 设置临时工具|
 
 提交前运行 `npm test`、`node tests/release.cjs`、`npm run check:release`。CI 的 core 矩阵和 browser 均会在失败时令工作流失败。分支保护由维护者另设。浏览器工具不加入运行依赖。需要首次任务可从 [路线图](docs/ENGINEERING_ROADMAP.md) 选一个验收点，先说明复现条件和预期行为。

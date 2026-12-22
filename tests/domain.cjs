@@ -26,6 +26,11 @@ for (const primary of ['strength', 'hypertrophy', 'sport', 'fatloss']) {
     assert.ok(variant.cooldown.length);
   }
 }
+for (const [pullups, target] of [[null, '先记录当前次数'], [0, '0 → 4个'], [8, '8 → 12个']]) {
+  const plan = Coach.generate({ ...Coach.defaultQ(), pullups });
+  assert.equal(plan.goals.find(goal => goal.label === '引体向上').target, target);
+  assert.equal(Backup.storeIssue({ planData: JSON.parse(JSON.stringify(plan)) }), '');
+}
 assert.equal(T.loadPlates(85, 20, [20, 10, 2.5]).weight, 85);
 assert.ok(T.warmupSteps(85, T.plateDefaults).every(step => step.w < 85));
 const day = '2026-06-01';

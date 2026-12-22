@@ -361,7 +361,11 @@ const Coach = (() => {
     }
     if (track === 'hypertrophy') goals.push({ label: '体重', target: `${q.weight} → ${(q.weight + 2).toFixed(1)}kg`, note: '12周 +1.5~2.5kg，慢增少长脂' });
     if (track === 'fatloss') goals.push({ label: '体重', target: `${q.weight} → ${(q.weight - 4.5).toFixed(1)}kg`, note: '12周 −3~5kg，力量保持' });
-    if (usedIds.has('pull-up')) goals.push({ label: '引体向上', target: `${q.pullups || 8} → ${(q.pullups || 8) + 4}个`, note: '自重次数 +3~5' });
+    if (usedIds.has('pull-up')) goals.push({
+      label: '引体向上',
+      target: q.pullups == null ? '先记录当前次数' : `${q.pullups} → ${q.pullups + 4}个`,
+      note: '自重次数 +3~5'
+    });
     if (!mainInPlan.length) {
       goals.push({ label: '主项力量（替代动作）', target: '每周渐进超负荷', note: '次数或重量每周+1，RPE留2次余量' });
       if (track === 'hypertrophy') goals.push({ label: '体重', target: `${q.weight} → ${(q.weight + 2).toFixed(1)}kg`, note: '12周 +1.5~2.5kg' });
