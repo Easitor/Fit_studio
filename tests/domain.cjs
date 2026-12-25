@@ -3,10 +3,10 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-const source = ['exercises', 'plan', 'coach', 'equipment', 'training-tools', 'plan-advisor', 'backup']
+const source = ['exercises', 'plan', 'coach', 'equipment', 'training-tools', 'plan-advisor', 'backup', 'experience']
   .map(name => fs.readFileSync('js/' + name + '.js', 'utf8')).join('\n');
-const { PLAN, EX, Coach, Equipment, T, A, Backup } = vm.runInNewContext(source +
-  '\n({PLAN, EX, Coach, Equipment, T: TrainingTools, A: PlanAdvisor, Backup})');
+const { PLAN, EX, Coach, Equipment, T, A, Backup, Experience } = vm.runInNewContext(source +
+  '\n({PLAN, EX, Coach, Equipment, T: TrainingTools, A: PlanAdvisor, Backup, Experience})');
 assert.equal(PLAN.phaseOfWeek(1), 1);
 assert.equal(PLAN.isDeload(4), true);
 assert.ok(Equipment.items.length);
@@ -275,3 +275,18 @@ for (const [id, ex] of Object.entries(EX)) {
   assert.ok(seen.size > 25, id);
 }
 console.log('PASS continuous rig sampling and loop closure for 43 exercises');
+
+{
+  const days = new Map([
+    ['a', ['2028-03-02','2028-03-01','2028-02-29','2028-02-28','2028-02-26'].map(date => ({date, sets:[{}]}))],
+    ['b', [{ date:'2028-02-29', sets:[{},{}] }, { date:'2028-02-27', sets:[], pain:true }]]
+  ]);
+  const result = Experience.summary(days, '2028-03-01', '2028-02-29');
+  assert.equal(result.streak, 3);
+  assert.deepEqual(Array.from(result.counts), [2,1]);
+  assert.equal(Experience.summary(days, '2028-03-01', '2028-03-02').counts.length, 0);
+  assert.equal(Experience.summary(days, '2028-03-03', '').streak, 4);
+  assert.equal(Experience.summary(days, '2028-03-04', '').streak, 0);
+  assert.equal(Experience.summary(new Map(), '2028-03-01', '').streak, 0);
+  console.log('PASS daily streak, leap day, pain-only gap, future exclusion and anonymous share counts');
+}

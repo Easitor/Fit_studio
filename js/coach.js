@@ -65,7 +65,7 @@ const Coach = (() => {
     shoulder: '本次避开过顶与大幅度外展，改中立握或水平面推/拉',
     back: '本次避开脊柱负重与屈伸末端，改有支撑或髋主导动作',
     elbow: '本次避开大重量伸肘与反握，改中立握或闭链（俯卧撑）',
-    other: '本次减重30%、减小动作幅度'
+    other: '暂停相关训练'
   };
   /* 按真实疼痛部位选替代；该部位无专门替代时退到更低负荷版本 */
   function subFor(id, site) {
@@ -292,7 +292,7 @@ const Coach = (() => {
         if (!rx[id]) rx[id] = rxForRole(roleOf(id), track, expIdx);
         if (id === 'plank' || id === 'wall-sit') for (const p of [1, 2, 3]) rx[id][p].r = p === 1 ? '30–45秒' : p === 2 ? '45–60秒' : '60秒';
       });
-      const injTip = q.inj.includes('knee') ? ' 膝盖信号优先：任何动作出现≥3/10疼痛即减幅度/减重30%，改等长（靠墙静蹲）。'
+      const injTip = q.inj.includes('knee') ? ' 膝部疼痛请停止相关动作并咨询专业人员。'
         : q.inj.includes('shoulder') ? ' 肩部信号优先：推举/卧推出现刺痛立即停，改中立握哑铃或器械，面拉每次必做。'
         : q.inj.includes('back') ? ' 腰背信号优先：硬拉/划船保持腹内压，疲劳时改胸部支撑动作，任何放射痛立即停并就医。' : '';
       sessions[k] = {
@@ -376,7 +376,7 @@ const Coach = (() => {
     /* 注意事项 */
     const notes = [];
     if (conflict) notes.push('⚠ 可用天数不足：为避开禁排日与专项日，已自动减少力量课天数（绝不排进禁排日）。建议在问卷中下调每周训练天数，或调整不可用日。');
-    if (q.inj.includes('knee')) notes.push('膝盖限制：深蹲类已替换为膝友好动作，跳跃类谨慎；疼痛红绿灯规则高于一切计划。');
+    if (q.inj.includes('knee')) notes.push('膝盖限制：深蹲类已替换为膝友好动作，跳跃类谨慎；疼痛请停练并寻求专业评估。');
     if (q.inj.includes('shoulder')) notes.push('肩部限制：杠铃推举/双杠已替换为哑铃/绳索动作，每次训练保留面拉保养肩后侧。');
     if (q.inj.includes('back')) notes.push('腰背限制：硬拉/俯身划船已替换为支撑类动作，核心抗伸展训练每次必做。');
     if (q.gym === 'home') notes.push('家庭器械模式：全部动作已适配哑铃/自重/弹力带，无需杠铃。');
@@ -565,11 +565,11 @@ const Coach = (() => {
         const { alt, matched } = subFor(id, site);
         const siteTxt = site ? PAIN_SITES[site] : '不适';
         const altTxt = alt
-          ? (matched ? `建议换成${EX[alt].name}` : `该部位没有专门替代，可退到更低负荷的${EX[alt].name}`)
+          ? (matched ? `可与专业人员讨论${EX[alt].name}` : `该部位没有专门替代，请先评估是否适合${EX[alt].name}`)
           : '暂无合适的替代动作，建议本次跳过';
         out.push({
           kind: 'swap', id, site, alt,
-          text: `${EX[id].name}：上次记录${siteTxt}疼痛。${PAIN_ADVICE[site || 'other']}，${altTxt}；疼痛超过 3/10 或持续不退先停练评估。`
+          text: `${EX[id].name}：上次记录${siteTxt}疼痛。暂停相关动作，请在专业评估后决定能否恢复，${altTxt}。`
         });
         continue;
       }

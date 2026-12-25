@@ -10,11 +10,12 @@
 |js/plan.js、coach.js|篮球示例、问卷计划、周期处方、负荷建议、饮食及伤病周替换。app 通过 PL 接口访问两类计划|
 |js/training-tools.js、equipment.js|配重、热身、时长、周报、热力图、按动作比较等长周期和器械教学|
 |js/account.js、sync.js、backup.js|个人账号本地命名空间和三方合并、访客伙伴空间、备份校验和导入回滚|
+|js/experience.js|从按动作分组的有效记录计算连续训练天数和所选日的匿名组数分布。Canvas 仅接收组数列表，点击预览后在本机生成 PNG。沉浸训练的切换标记仅保留在当前记录窗内，刷新恢复休息计时不会自动完成动作|
 |js/plan-advisor.js、app.js|本地助手和提案校验、视图、导航、训练与休息双时钟、记录、恢复、备份和计划应用|
 |server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
 |account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
 |advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
-|manifest.json、sw.js|应用图标和启动设置。预缓存 v33 共 62 项，导航联网优先，离线回退首页。API 不缓存|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v34 共 63 项，导航联网优先，离线回退首页。API 不缓存|
 
 ## GitHub Pages 网页版
 

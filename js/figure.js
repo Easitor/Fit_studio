@@ -16,7 +16,7 @@ const Fig = (() => {
     let img = images.get(id);
     if (!img) {
       img = new Image();
-      img.src = 'icons/'+id+'.jpg?v=33';
+      img.src = 'icons/'+id+'.jpg?v=34';
       images.set(id,img);
     }
     if (!img.complete) {
