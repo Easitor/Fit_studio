@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=35">
-  <link rel="stylesheet" href="css/workout-update.css?v=35">
+  <link rel="stylesheet" href="css/style.css?v=36">
+  <link rel="stylesheet" href="css/workout-update.css?v=36">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -94,12 +94,16 @@
       </div>
     </header>
     <section id="daily" aria-label="我的训练概览" hidden>
-      <div class="daily-line"><button type="button" id="todayPlan"></button><button type="button" id="shareDay" hidden>分享成绩</button></div>
-      <button id="dailyStats" type="button">
-        <span>恢复参考<b id="dailyRecovery"></b></span>
-        <span>近 28 天突破<b id="dailyPR"></b></span>
-        <span>连续训练<b id="dailyStreak"></b></span>
-      </button>
+      <div class="daily-line"><button type="button" id="todayPlan"></button></div>
+      <div id="dailyStats">
+        <button id="openRecovery" type="button">恢复参考<b id="dailyRecovery"></b></button>
+        <button id="openBreakthrough" type="button">近 28 天突破<b id="dailyPR"></b></button>
+        <button id="openStreak" type="button">连续训练<b id="dailyStreak"></b></button>
+      </div>
+      <div class="daily-line" id="dayResults" hidden>
+        <p id="dayTotals"></p>
+        <button type="button" id="shareDay" hidden>分享成绩</button>
+      </div>
     </section>
     <div class="example-entry" id="exampleEntry" hidden>
       <div><strong>篮球示例计划</strong><p id="exampleEntryHint">准备好开始自己的训练了吗？</p></div>
@@ -571,7 +575,7 @@
         <div class="perf-head perf-axis"><span id="perfStart"></span><span id="perfPeak"></span><span id="perfEnd"></span></div>
         <div class="perf-layout">
           <section class="effort-card" aria-labelledby="fatigueTitle">
-            <h4 id="fatigueTitle">疲劳线索 · 近 7 天</h4>
+            <h4 id="fatigueTitle" tabindex="-1">疲劳线索 · 近 7 天</h4>
             <strong id="fatigueSignal"></strong>
             <p id="fatigueFacts"></p>
             <p id="fatigueAdvice"></p>
@@ -601,6 +605,7 @@
           </div>
         </div>
         <p class="heatmap-summary" id="heatmapSummary"></p>
+        <p class="note" id="streakDetail"></p>
         <div class="heatmap-layout">
           <div>
             <div class="heatmap-grid" id="heatmapGrid" aria-label="月度训练日历" role="group"></div>
@@ -930,6 +935,10 @@
 
 <dialog id="shareDialog" aria-labelledby="shareTitle">
   <div class="daily-line"><h2 id="shareTitle">训练成绩卡</h2><button id="shareClose" type="button" aria-label="关闭预览">✕</button></div>
+  <div id="cardFormats" role="group" aria-label="图片比例">
+    <button type="button" value="1440" aria-pressed="true">小红书 · 3:4</button>
+    <button type="button" value="1080" aria-pressed="false">朋友圈 · 1:1</button>
+  </div>
   <canvas id="scoreCard" width="1080" height="1440" role="img"></canvas>
   <p id="shareInfo" role="status">仅在本机生成。图片包含当天组数、动作数和组数分布。</p>
   <div class="daily-line"><button class="btn primary" id="saveCard" type="button">保存图片</button>
@@ -1029,18 +1038,21 @@
       </div>
       <progress id="setMeter" aria-label="计划组数完成进度" value="0" max="1"></progress>
       <div id="workClock" hidden></div>
-      <div class="quick-adjust" role="group" aria-label="微调本组">
+      <div class="quick-adjust" id="weightControls" role="group" aria-label="调整重量">
         <label for="quickWeight">重量 <small>kg</small></label>
         <button type="button" id="weightDown" aria-label="减少重量">−</button>
         <input id="quickWeight" type="number" inputmode="decimal" min="0" step="any" placeholder="0" enterkeyhint="next">
         <button type="button" id="weightUp" aria-label="增加重量">＋</button>
+      </div>
+      <div class="quick-adjust" role="group" aria-label="调整完成量">
         <label for="quickReps" id="quickRepLabel">次数</label>
         <button type="button" id="amountDown" aria-label="减少完成量">−</button>
         <input id="quickReps" type="number" inputmode="numeric" min="1" step="1" enterkeyhint="done">
         <button type="button" id="amountUp" aria-label="增加完成量">＋</button>
       </div>
       <div class="quick-options">
-        <label>步长
+        <button type="button" id="addLoad" class="btn ghost" aria-controls="weightControls" hidden>＋ 添加负重</button>
+        <label id="stepControl">步长
           <select id="weightStep" aria-label="重量调整步长">
             <option value="0.5">0.5 kg</option><option value="1">1 kg</option>
             <option value="2.5" selected>2.5 kg</option><option value="5">5 kg</option>
@@ -1163,6 +1175,7 @@
     <div class="session-foot guide-actions">
       <button class="btn primary" id="guideNext">下一步 →</button>
       <button class="btn ghost" id="guideSkip">跳过</button>
+      <button class="btn ghost" id="guideStart" type="button" hidden>开始今日示例</button>
     </div>
   </div>
 </div>
@@ -1185,18 +1198,18 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=35"></script>
-<script src="js/motion.js?v=35"></script>
-<script src="js/exercises.js?v=35"></script>
-<script src="js/plan.js?v=35"></script>
-<script src="js/coach.js?v=35"></script>
-<script src="js/sync.js?v=35"></script>
-<script src="js/training-tools.js?v=35"></script>
-<script src="js/account.js?v=35"></script>
-<script src="js/plan-advisor.js?v=35"></script>
-<script src="js/equipment.js?v=35"></script>
-<script src="js/backup.js?v=35"></script>
-<script src="js/experience.js?v=35"></script>
-<script src="js/app.js?v=35"></script>
+<script src="js/figure.js?v=36"></script>
+<script src="js/motion.js?v=36"></script>
+<script src="js/exercises.js?v=36"></script>
+<script src="js/plan.js?v=36"></script>
+<script src="js/coach.js?v=36"></script>
+<script src="js/sync.js?v=36"></script>
+<script src="js/training-tools.js?v=36"></script>
+<script src="js/account.js?v=36"></script>
+<script src="js/plan-advisor.js?v=36"></script>
+<script src="js/equipment.js?v=36"></script>
+<script src="js/backup.js?v=36"></script>
+<script src="js/experience.js?v=36"></script>
+<script src="js/app.js?v=36"></script>
 </body>
 </html>
