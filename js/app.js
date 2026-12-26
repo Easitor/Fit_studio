@@ -115,7 +115,11 @@
     if (!profiles.list.find(x => x.id === profiles.active)) profiles.active = profiles.list[0].id;
     try { if (!readRaw(PKEY)) localStorage.setItem(PKEY, JSON.stringify(profiles)); } catch (e) { /* 忽略 */ }
   }
-  const saveProfiles = () => { if (!writeKey(PKEY, JSON.stringify(profiles))) quotaToast(); };
+  const saveProfiles = () => {
+    const ok = writeKey(PKEY, JSON.stringify(profiles));
+    if (!ok) quotaToast();
+    return ok;
+  };
   const activeProfile = () => profiles.list.find(p => p.id === profiles.active) || profiles.list[0];
   const dataKey = id => id === 'me' ? KEY : 'fitstudio_data_' + id;
   /* 档案列表被替换/撤销时，清掉不再属于任何档案的数据键，避免孤儿数据残留或同号复活 */
@@ -159,16 +163,22 @@
     if (!readRaw(BAK(key))) { try { localStorage.setItem(BAK(key), JSON.stringify(s)); } catch (e) { /* 忽略 */ } }
     return s;
   }
-  const save = () => {
-    const ok = writeKey(dataKey(profiles.active), JSON.stringify(store));
-    if (!ok) { pendingStores.set(profiles.active, store); quotaToast(); }
+  const save = (nextStore = store) => {
+    const ok = writeKey(dataKey(profiles.active), JSON.stringify(nextStore));
+    if (!ok) {
+      if (nextStore === store) pendingStores.set(profiles.active, store);
+      quotaToast();
+    }
     else {
+      store = nextStore;
       pendingStores.delete(profiles.active);
       storageProblem = pendingStores.size ? 'quota' : '';
       renderStatus();
     }
-    if (!Account.user) Sync.markDirty();
-    if ($('page-track').classList.contains('active')) renderTrainingHeatmap();
+    if (ok || nextStore === store) {
+      if (!Account.user) Sync.markDirty();
+      if ($('page-track').classList.contains('active')) renderTrainingHeatmap();
+    }
     return ok;
   };
   function quotaToast() {
@@ -734,11 +744,42 @@
   function setText(set, unit) {
     return `${set.w ? set.w + ' kg · ' : ''}${set.r} ${unit}`;
   }
+  function renderDaily() {
+    $('daily').hidden = !PL || isRo();
+    $('shareDay').hidden = true;
+    $('shareDay').onclick = null;
+    if ($('daily').hidden) return;
+    const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
+    const { fatigue, events } = TrainingTools.dashboard(history, EX, historyUnit, todayISO, 28);
+    const { streak, counts } = Experience.summary(history, todayISO, selDate);
+    const plan = sessionPlan(todayISO);
+    const gear = [...new Set(plan.items.flatMap(item => (EX[item.id]?.equip || '').split('/')).filter(Boolean))];
+    $('todayPlan').textContent = (todayISO === selDate ? '今天' : '回到今天 ↗ ' + sessionOf(todayISO).title) +
+      (plan.items.length ? ' · 约 ' + plan.minutes + ' 分钟 · ' + gear.join(' / ') : ' · ' + (todayISO === selDate ? '按计划休息或活动' : '无力量课'));
+    $('todayPlan').onclick = () => {
+      if (todayISO !== selDate) selectTrainingDate(todayISO);
+      else $('sessionListTitle').scrollIntoView({ block:'start' });
+    };
+    $('dailyRecovery').textContent = { pain:'有不适记录', sparse:'记录不足', high:'用力偏高', rising:'用力上升', steady:'负荷平稳' }[fatigue.signal];
+    const pr = events[0];
+    $('dailyPR').textContent = pr ? (EX[pr.id]?.name || pr.id) + ' ' + pr.value + pr.unit : '暂无新纪录';
+    $('dailyStreak').textContent = streak + ' 天';
+    $('dailyStats').title = '查看数据记录。恢复参考来自近 7 天用力程度和不适记录，休息日不必追求连练。';
+    $('dailyStats').onclick = () => goPage('track');
+    if (counts.length) {
+      $('shareDay').hidden = false;
+      $('shareDay').textContent = '分享' + (selDate === todayISO ? '今日' : selDate.slice(5)) + '成绩';
+      $('shareDay').onclick = () => Experience.preview(counts);
+    }
+  }
   function renderTrainingHero(sess, exs, doneList) {
     const start = $('btnStartWorkout');
     const awaiting = exs.filter(id => !doneList.includes(id));
     const started = store.logs.find(rec => rec.d === selDate && awaiting.includes(rec.id) && setsOfRecord(rec).length);
     const next = started?.id || awaiting[0];
+    renderDaily();
+    $('btnFocus').hidden = !next || isRo();
+    $('btnFocus').onclick = () => { if (next) openLog(next, true); };
     const progress = exs.filter(id => doneList.includes(id)).length;
     $('sessionDate').textContent = `${selDate === todayISO ? '今天 · ' : ''}${trainingDate(selDate)}`;
     $('sessionTitle').textContent = sess ? sess.title : '尚未生成计划';
@@ -800,7 +841,7 @@
     $('btnFinishDay').style.display = hasEx && !isRo() ? '' : 'none';
     $('btnSchedule').hidden = isRo();
     $('sessionNote').textContent = sess.note || '';
-    $('dayTips').innerHTML = escapeHtml(sess.tips || '').replace(/&lt;(\/?b|br)&gt;/g, '<$1>');
+    $('dayTips').innerHTML = escapeHtml(/红绿灯|黄灯|减重30%/.test(sess.tips) ? '疼痛请停止相关动作并咨询医生或物理治疗师。' : sess.tips || '').replace(/&lt;(\/?b|br)&gt;/g, '<$1>');
     $('playerBadge').textContent = sess.badge || '动作示范';
     /* 伤病周开关状态 + 关闭后 7 天渐进恢复提示 */
     const ib = $('btnInjuryWeek');
@@ -1280,6 +1321,8 @@
       const weight = form.elements.weight.valueAsNumber;
       const amount = form.elements.amount.valueAsNumber;
       const rows = store.warmupDone[date]?.[id] || [];
+      const clock = fields.querySelector('.work-clock')?.clock;
+      if (clock) { clock.elapsed = 0; clock.done = false; }
       saveWarmupRows(date, id, [...rows, { w: weight, r: amount, manual: true }]);
     };
     const duration = timeTarget(dayRx(id,date).r);
@@ -1402,14 +1445,14 @@
       const acts = document.createElement('div');
       acts.className = 'rm-acts';
       const inp = document.createElement('input');
-      inp.type = 'number'; inp.step = '2.5'; inp.min = '0'; inp.placeholder = '手动 1RM';
+      inp.type = 'number'; inp.step = '2.5'; inp.min = '2.5'; inp.max = '1000'; inp.setAttribute('aria-label', EX[id].name + ' 手动 1RM，千克'); inp.placeholder = '手动 1RM';
       inp.className = 'rm-input'; inp.value = locked && cal ? cal.v : '';
       const setBtn = document.createElement('button');
       setBtn.className = 'coach-act'; setBtn.textContent = '设定';
       setBtn.onclick = () => {
         if (guard()) return;
         const v = parseFloat(inp.value);
-        if (!(v > 0)) { toast('请输入大于 0 的 1RM'); return; }
+        if (!inp.value || !inp.reportValidity()) return;
         store.rm[id] = Object.assign({}, store.rm[id], { v: Coach.round25(v), n: (store.rm[id] && store.rm[id].n) || 0, at: todayISO, sig: 'manual' });
         store.rmLock[id] = true;
         save(); renderRM(); renderSession(); toast(`${EX[id].name} 1RM 已手动设为 ${Coach.round25(v)}kg 并锁定`);
@@ -1423,7 +1466,7 @@
         save(); renderRM(); renderSession();
         toast(locked ? '已解锁，后续记录会继续自动校准' : '已锁定，自动校准不再改动该动作');
       };
-      acts.appendChild(inp); acts.appendChild(setBtn);
+      acts.append(inp, ' kg'); acts.appendChild(setBtn);
       if (cal || L) acts.appendChild(lockBtn);
       row.appendChild(acts);
       box.appendChild(row);
@@ -1454,22 +1497,57 @@
 
   /* ---------- 新手引导 ---------- */
   const GUIDE_STEPS = [
-    { t: '① 你的专属计划', h: '<p>首次打开的是篮球示例。点「切换档案」选择「我的计划」，或新建档案，填写<b>健身问卷</b>（目标 / 力量水平 / 时间 / 器械 / 伤病 / 饮食 / 运动），系统自动生成分化、重量、饮食和 12 周目标。</p><p>「训练计划」页看全貌，随时改问卷重新生成，记录会保留。</p>' },
+    { t: '① 你的专属计划', h: '<p>篮球示例的训练页可点「创建我的计划」，也可在侧栏档案下拉框或手机「更多」里选择自己的档案，填写<b>健身问卷</b>，系统自动生成训练、饮食和 12 周目标。</p><p>「训练计划」页看全貌，随时改问卷重新生成，记录会保留。</p>' },
     { t: '② 跟着周历练', h: '<p>「本周训练」顶部周历：<b>绿色 = 力量日</b>。点当天看动作示范、处方、热身阶梯和器械清单。</p><p>时间不固定？点训练清单标题旁的「⇄ 换日/改期」取消 / 换日；两次下肢课间隔不足 48 小时会自动警告。</p>' },
-    { t: '③ 练后记录，建议自动来', h: '<p>每个动作点<b>「记录」</b>，逐组填重量 × 次数 × RPE。教练建议卡自动给出加重 / 减量 / 换动作，一键采纳。</p><p>数据存本机浏览器，<b>换设备前记得导出备份</b>（数据记录页）。手机可「添加到主屏幕」当 App 用。</p>' }
+    { t: '③ 边练边记组', h: '<p>点<b>「开始训练」</b>或动作旁的<b>「记组」</b>，逐组填重量、次数和 RPE，保存后自动开始组间休息计时。教练建议会根据训练记录更新。</p><p>数据存本机浏览器，<b>换设备前记得导出备份</b>（数据记录页）。手机可「添加到主屏幕」当 App 用。</p>' }
   ];
-  let guideIdx = 0;
+  let guideIdx = 0, welcomeGuide = false, guideTrigger = null;
   function renderGuide() {
+    if (welcomeGuide) {
+      $('guideStep').innerHTML = '<h3 id="guideHeading">从你的训练目标开始</h3><p>填写一份健身问卷，即可生成适合自己目标、时间与器械的训练计划。</p><p>也可先试篮球示例，按可用时间缩短训练。首次联网缓存后可离线使用，本机版请定期导出，云版需登录联网同步。</p>';
+      $('guideDots').hidden = true;
+      $('guideNext').textContent = '创建我的计划';
+      $('guideSkip').textContent = '先看篮球示例';
+      return;
+    }
     const s = GUIDE_STEPS[guideIdx];
-    $('guideStep').innerHTML = `<h3>${s.t}</h3>${s.h}`;
+    $('guideStep').innerHTML = `<h3 id="guideHeading">${s.t}</h3>${s.h}`;
+    $('guideDots').hidden = false;
     $('guideDots').innerHTML = GUIDE_STEPS.map((_, i) => `<i class="${i === guideIdx ? 'on' : ''}"></i>`).join('');
     $('guideNext').textContent = guideIdx === GUIDE_STEPS.length - 1 ? '开始使用 ✓' : '下一步 →';
+    $('guideSkip').textContent = '跳过';
   }
-  function showGuide() { guideIdx = 0; renderGuide(); $('guideModal').classList.add('open'); }
-  function closeGuide() { localStorage.setItem('fitstudio_guide_v1', '1'); $('guideModal').classList.remove('open'); }
-  $('guideNext').onclick = () => { if (guideIdx < GUIDE_STEPS.length - 1) { guideIdx++; renderGuide(); } else closeGuide(); };
+  function showGuide(welcome = false) {
+    welcomeGuide = welcome;
+    guideIdx = 0;
+    renderGuide();
+    guideTrigger = document.activeElement;
+    $('guideModal').classList.add('open');
+    document.querySelector('.app').inert = true;
+    $('bottomNav').inert = true;
+    $('guideNext').focus();
+  }
+  function closeGuide() {
+    try { localStorage.setItem('fitstudio_guide_v1', '1'); } catch (e) { /* 本次会话仍可继续 */ }
+    $('guideModal').classList.remove('open');
+    document.querySelector('.app').inert = false;
+    $('bottomNav').inert = false;
+    guideTrigger?.focus({ preventScroll: true });
+    guideTrigger = null;
+  }
+  $('guideNext').onclick = () => {
+    if (welcomeGuide) { closeGuide(); createPersonalPlan(); }
+    else if (guideIdx < GUIDE_STEPS.length - 1) { guideIdx++; renderGuide(); }
+    else closeGuide();
+  };
   $('guideSkip').onclick = closeGuide;
-  $('btnReplayGuide').onclick = showGuide;
+  $('btnReplayGuide').onclick = () => showGuide();
+  $('guideModal').onkeydown = e => {
+    if (e.key !== 'Tab') return;
+    const first = $('guideNext'), last = $('guideSkip');
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
 
   /* ---------- 训练记录 / 手动调整弹窗（逐组） ---------- */
   let logContext = null, logTrigger = null, lastQuickSaveAt = 0;
@@ -1595,6 +1673,9 @@
     $('logSetTitle').textContent = `第 ${sets.length + 1} 组`;
     $('logSetProgress').textContent = `已记 ${sets.length} / ${rx.s} 组`;
     $('logTarget').textContent = `计划 ${rx.s} 组 × ${rx.r}${unit === '次' ? ' 次' : ''} · ${weightText(EX[id], rx)}`;
+    if (unit === '秒' || !Number(preset?.w ?? presetWeight(id, rx))) {
+      $('logTarget').textContent += ' · 无额外负重填 0 kg' + (unit === '秒' ? '，记录实际秒数' : '');
+    }
     $('quickRepLabel').textContent = unit === '次' ? '次数' : unit;
     $('amountDown').setAttribute('aria-label', '减少 1 ' + unit);
     $('amountUp').setAttribute('aria-label', '增加 1 ' + unit);
@@ -1623,13 +1704,52 @@
     $('logFinishExercise').hidden = !sets.length || (store.exDone[date] || []).includes(id);
     renderTimer();
   }
-  function openLog(id) {
+  function nextInSession() {
+    const { id, date } = logContext;
+    return exList(date).find(item => item !== id && !(store.exDone[date] || []).includes(item));
+  }
+  function focusHint() {
+    if (!logContext?.focus) return;
+    if (quickRecord()?.pain) { $('focusNext').textContent = '有不适记录，请暂停相关动作。自动切换已关闭。'; return; }
+    const next = nextInSession();
+    if (dayRx(logContext.id, logContext.date).rest === 0) {
+      $('focusNext').textContent = '无计划休息，点完成动作切换 · 疼痛请停止';
+      return;
+    }
+    $('focusNext').textContent = (logContext.advance ? '休息结束自动' : '完成计划组后自动') +
+      (next ? '切换 · ' + EX[next].name : '结束本次训练') + ' · 疼痛请停止';
+  }
+  function cancelAdvance() {
+    if (!logContext?.advance) return;
+    logContext.advance = false;
+    $('focusNext').textContent = '已暂停自动切换，可手动完成动作';
+  }
+  $('logScroll').addEventListener('input', cancelAdvance);
+  $('logScroll').addEventListener('click', e => {
+    if (e.target.closest('button')) cancelAdvance();
+  }, true);
+  function logOverflow() {
+    const box = $('logScroll');
+    $('logMore').hidden = !logContext || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+  }
+  $('logScroll').onscroll = logOverflow;
+  $('logMore').onclick = () => $('logScroll').scrollBy(0, Math.max(90, $('logScroll').clientHeight * .75));
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(logOverflow);
+    for (const id of ['logScroll','logQuickPanel','logDetails']) observer.observe($(id));
+  }
+  function openLog(id, focus = false) {
     if (guard()) return;
     logTrigger = document.activeElement;
-    logContext = { id, date: selDate, profile: profiles.active };
+    logContext = { id, date: selDate, profile: profiles.active, focus };
+    $('logModal').classList.toggle('immersive', focus);
+    $('focusNext').hidden = !focus;
+    focusHint();
     lastQuickSaveAt = 0;
     $('logTitle').textContent = EX[id].name;
-    $('logSessionDate').textContent = trainingDate(selDate);
+    if (focus) loadExercise(id);
+    $('logSessionDate').textContent = trainingDate(selDate) +
+      (focus ? ' · 沉浸训练 ' + (exList(selDate).indexOf(id)+1) + '/' + exList(selDate).length : '');
     $('logQuickStatus').textContent = '';
     showLogDetails(false);
     fillLogNotes();
@@ -1645,6 +1765,7 @@
     if (exerciseUsesBarbell(id)) renderPlateTool($('logPlateFields'), Number($('quickWeight').value));
     $('logModal').classList.add('open');
     $('logScroll').scrollTop = 0;
+    logOverflow();
     document.body.classList.add('logging-workout');
     document.querySelector('.app').inert = true;
     document.querySelector('.bottom-nav').inert = true;
@@ -1712,7 +1833,7 @@
     renderWeek(); renderSession(); drawVolume(); renderRM(); renderBackupCard();
   }
   const recordId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
-  /* 疼痛部位：勾选疼痛后才展开，单选；不选=通用减负荷建议 */
+  /* 疼痛部位：勾选疼痛后才展开，单选，未指定时提供通用提示。 */
   function setPainAt(v) {
     $('painAtRow').style.display = v === null && !$('logPain').checked ? 'none' : '';
     $('painAtNote').style.display = $('painAtRow').style.display;
@@ -1753,7 +1874,12 @@
     lastQuickSaveAt = Date.now();
     writeLog(date, sets, !!rec?.pain, rec?.painAt, rec, true);
     const saved = save();
+    if (clock) { clock.elapsed = 0; clock.done = false; }
     startTimer(id, dayRx(id, date).rest ?? 90);
+    if (logContext.focus && timerId === id && saved && !rec?.pain && sets.length >= dayRx(id, date).s) {
+      logContext.advance = true;
+      focusHint();
+    }
     refreshAfterLog();
     renderQuickLog();
     $('logScroll').scrollTop = 0;
@@ -1762,6 +1888,7 @@
   $('logUndoSet').onclick = () => {
     if (!canWriteLog()) return;
     const rec = quickRecord();
+    cancelAdvance();
     const sets = setsOfRecord(rec).slice(0, -1);
     if (!rec) return;
     if (sets.length || rec.pain) writeLog(rec.d, sets, rec.pain, rec.painAt, rec, true);
@@ -1771,16 +1898,21 @@
     refreshAfterLog(); renderQuickLog();
     $('logQuickStatus').textContent = saved ? '已撤销最后一组' : '撤销暂存，请导出备份。';
   };
-  $('logFinishExercise').onclick = () => {
-    if (!canWriteLog()) return;
+  $('logFinishExercise').onclick = finishExercise;
+  function finishExercise() {
+    if (!canWriteLog() || !setsOfRecord(quickRecord()).length) return;
+    const focus = logContext.focus;
+    const next = focus && !quickRecord()?.pain && nextInSession();
     const { id, date } = logContext;
     store.exDone[date] = [...new Set([...(store.exDone[date] || []), id])];
     if (exList(date).every(ex => store.exDone[date].includes(ex))) store.done[date] = true;
     Coach.calibrate(store);
     const saved = save();
     closeLog(); refreshAfterLog();
-    if (saved) toast(`已完成 ${EX[id].name}`);
-  };
+    if (saved && next) openLog(next, true);
+    else if (saved && focus && !$('shareDay').hidden) $('shareDay').focus();
+    if (saved) toast('已完成 ' + EX[id].name + (focus && !next && !$('shareDay').hidden ? ' · 可在首页分享成绩' : ''));
+  }
   $('logSave').onclick = () => {
     if (!canWriteLog()) return;
     const id = logContext.id;
@@ -1962,12 +2094,21 @@
   };
   renderVibeBtn();
 
+  function endRest() {
+    const advance = logContext?.advance && logContext.id === timerId && logContext.date === timerDate &&
+      logContext.profile === timerProfile && !$('logModal').inert && !quickRecord()?.pain &&
+      setsOfRecord(quickRecord()).length >= dayRx(timerId, timerDate).s;
+    stopTimer();
+    if (advance) finishExercise();
+    else if (logContext?.advance) cancelAdvance();
+    return advance;
+  }
   function tickTimer() {
     if (timerId === null) return;
     const left = Math.ceil(restLeft() / 1000);
     if (left <= 0) {
-      stopTimer(); beep(); vibrate([200, 100, 200, 100, 350]);
-      toast('休息结束，可以开始下一组');
+      const advanced = endRest(); beep(); vibrate([200, 100, 200, 100, 350]);
+      if (!advanced) toast('休息结束，可以开始下一组');
       return;
     }
     if (!pausedMs && left <= 3 && !warned) { warned = true; vibrate(60); }
@@ -1989,7 +2130,7 @@
     vibrate(30);
     renderTimer();
   }
-  $('btnTimer').onclick = stopTimer;
+  $('btnTimer').onclick = endRest;
   $('btnTimerPause').onclick = () => {
     if (timerId === null) return;
     if (pausedMs) {
@@ -2019,7 +2160,7 @@
     if (!left) return tickTimer();
     if (pausedMs) {
       pausedMs = Math.max(0, left + dSec * 1000);
-      if (!pausedMs) return stopTimer();
+      if (!pausedMs) return endRest();
     } else timerEnd += dSec * 1000;
     timerTotal = Math.max(timerTotal, restLeft());
     if (restLeft() > 3000) warned = false;
@@ -2114,7 +2255,8 @@
     if (!$('libModal').classList.contains('open')) demoTrigger = document.activeElement;
     demoQueue = queue;
     const ex = EX[id];
-    $('mBadge').textContent = ex.cat + ' · 动作学习';
+    $('mBadge').textContent = ex.cat + ' · ' + ex.muscles.map(m => Fig.MUSCLE_LABEL[m] || m).join(' / ');
+    document.querySelector('.demo-box').scrollTop = 0;
     $('mTitle').textContent = ex.name;
     $('mEn').textContent = ex.en + ' · ' + ex.equip;
     $('mChips').innerHTML = `<div class="chip hot">参考重量 <b>${ex.start}</b></div>` +
@@ -2190,6 +2332,9 @@
         buttons[current]?.removeAttribute('aria-current');
         buttons[next]?.setAttribute('aria-current', 'step');
         current = next;
+        const label = steps[next].label;
+        const cue = motion && Motion.cue(player.exId, label);
+        $(phases.id + 'Tip').textContent = label + ' · ' + (cue || ex.cues[0]);
       };
       player.onStep(player.t);
     }
@@ -2921,7 +3066,7 @@
           <li>练后点动作行「记录」录入重量/次数/RPE，<b>教练建议卡会自动给出加重/减量/换动作方案</b>，一键采纳。</li>
         </ol>
       </div>
-      ${pd.notes.length ? `<div class="content-card"><h3>注意事项（来自你的问卷）</h3><ul class="rules">${pd.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul></div>` : ''}
+      ${pd.notes.length ? `<div class="content-card"><h3>注意事项（来自你的问卷）</h3><ul class="rules">${pd.notes.filter(n => !/疼痛红绿灯/.test(n)).map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul></div>` : ''}
       <div class="session-foot"><button class="btn ghost" id="btnEditQuiz">✎ 修改问卷重新生成</button><span class="flex-hint">训练记录会保留</span></div>`;
     $('btnEditQuiz').onclick = () => goPage('quiz');
     document.querySelectorAll('#planCustom .phase-card').forEach(c => c.classList.toggle('current', +c.dataset.phase === PL.phaseOfWeek(weekIndex())));
@@ -2947,7 +3092,7 @@
           <li>每天喝水 2–3L，训练日再加 500ml–1L。</li>
           <li>每周固定时间称重（早起空腹），取平均值记录到「数据记录」页。</li>
           <li>连续 2 周体重没向目标方向走 → 每天调整 150–200 kcal。</li>
-          <li>睡眠 ${q.sleep < 7 ? '<b>目前不足7小时——这是增肌/恢复最大的敌人，优先补觉</b>' : '保持 ' + escapeHtml(q.sleep) + ' 小时，恢复就是训练的一部分'}。</li>
+          <li>睡眠 ${q.sleep == null ? '建议每天规律睡眠，保证充分恢复' : q.sleep < 7 ? '<b>目前不足7小时——这是增肌/恢复最大的敌人，优先补觉</b>' : '保持 ' + escapeHtml(q.sleep) + ' 小时，恢复就是训练的一部分'}。</li>
         </ul>
       </div>
       <div class="content-card"><h3>补剂建议</h3><ul class="rules">${d.supp.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul></div>`;
@@ -2964,7 +3109,7 @@
       box.innerHTML = `
         <div class="profile-row"><span>最近体重</span><b><span id="sideWeight">—</span>kg</b></div>
         <div class="profile-row"><span>示例计划</span><b>篮球 · 12 周</b></div>
-        <div class="profile-row"><span>个人计划</span><b>新建档案填问卷</b></div>`;
+        <div class="profile-row"><span>个人计划</span><b>训练页创建</b></div>`;
     } else {
       const q = PL.meta.q;
       box.innerHTML = `
@@ -2976,7 +3121,15 @@
   }
 
   /* ---------- 问卷 ---------- */
-  const CHIP_GROUPS = ['goals', 'blocked', 'homeEquip', 'inj', 'supp', 'sportDays'];
+  const quizForm = $('quizForm');
+  const quizDrafts = new Map();
+  let quizOwner = null;
+  const quizFields = [...quizForm.querySelectorAll('input,select')];
+  const quizDetails = [...quizForm.querySelectorAll('details')];
+  function newQuiz() {
+    return { ...Coach.defaultQ(), sex: '', age: null, height: null, weight: null, primary: '', goals: [],
+      years: '', pullups: null, days: '', minutes: '', gym: '', homeEquip: [], inj: [], sleep: null, supp: [] };
+  }
   function chipEls(g) { return document.querySelectorAll(`.qchips[data-group="${g}"] input`); }
   function setChips(g, vals) { chipEls(g).forEach(i => i.checked = (vals || []).map(String).includes(i.value)); }
   function getChips(g) { return [...chipEls(g)].filter(i => i.checked).map(i => i.value); }
@@ -2987,7 +3140,7 @@
     $('qYears').value = q.years;
     $('qSquat').value = q.lifts.squat || ''; $('qBench').value = q.lifts.bench || '';
     $('qDeadlift').value = q.lifts.deadlift || ''; $('qOhp').value = q.lifts.ohp || '';
-    $('qPullups').value = q.pullups || '';
+    $('qPullups').value = q.pullups ?? '';
     $('qDays').value = q.days; $('qMinutes').value = q.minutes; setChips('blocked', q.blocked);
     $('qGym').value = q.gym; setChips('homeEquip', q.homeEquip);
     setChips('inj', q.inj); $('qInjNote').value = q.injNote || '';
@@ -2995,31 +3148,156 @@
     $('qSport').value = q.sport; $('qSportLevel').value = q.sportLevel; setChips('sportDays', q.sportDays);
   }
   function readQuiz() {
-    const num = (id, d) => { const v = parseFloat($(id).value); return isNaN(v) ? d : v; };
-    let goals = getChips('goals'); if (!goals.length) goals = ['hypertrophy'];
-    let primary = $('qPrimary').value; if (!goals.includes(primary)) goals.push(primary);
-    let inj = getChips('inj'); if (inj.includes('none') && inj.length > 1) inj = inj.filter(x => x !== 'none'); if (!inj.length) inj = ['none'];
+    const num = (id, d = null) => $(id).value === '' ? d : $(id).valueAsNumber;
+    const goals = getChips('goals');
+    const primary = $('qPrimary').value; if (!goals.includes(primary)) goals.push(primary);
+    let inj = getChips('inj'); if (inj.includes('none') && inj.length > 1) inj = inj.filter(x => x !== 'none');
     let supp = getChips('supp'); if (supp.includes('none') && supp.length > 1) supp = supp.filter(x => x !== 'none');
     const sport = $('qSport').value;
     return {
-      name: $('qName').value.trim(), sex: $('qSex').value, age: num('qAge', 22), height: num('qHeight', 178), weight: num('qWeight', 75),
+      name: $('qName').value.trim(), sex: $('qSex').value, age: num('qAge'), height: num('qHeight'), weight: num('qWeight'),
       goals, primary, years: $('qYears').value,
       lifts: { squat: num('qSquat', 0), bench: num('qBench', 0), deadlift: num('qDeadlift', 0), ohp: num('qOhp', 0) },
-      pullups: num('qPullups', 0),
+      pullups: num('qPullups'),
       days: parseInt($('qDays').value), minutes: parseInt($('qMinutes').value), blocked: getChips('blocked').map(Number),
       gym: $('qGym').value, homeEquip: getChips('homeEquip'),
       inj, injNote: $('qInjNote').value.trim(),
-      eat: $('qEat').value, sleep: num('qSleep', 7), supp,
+      eat: $('qEat').value, sleep: num('qSleep'), supp,
       sport, sportDays: sport === 'none' ? [] : getChips('sportDays').map(Number), sportLevel: $('qSportLevel').value
     };
   }
-  $('btnSaveQuiz').onclick = () => {
+  function clearQuizErrors() {
+    quizForm.querySelectorAll('.qfield .qerror').forEach(node => node.remove());
+    quizForm.querySelectorAll('[aria-invalid]').forEach(field => {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    });
+    $('qInjError').hidden = true;
+    $('quizSaveError').hidden = true;
+  }
+  function updateQuizDraftStatus() {
+    quizForm.dataset.dirty = String(quizDrafts.size > 0);
+    $('btnDiscardQuiz').hidden = !quizDrafts.has(quizOwner);
+  }
+  function rememberQuizDraft() {
+    if (quizOwner === null) return;
+    quizDrafts.set(quizOwner, {
+      values: quizFields.map(field => field.type === 'checkbox' ? field.checked : field.value),
+      open: quizDetails.map(detail => detail.open)
+    });
+    updateQuizDraftStatus();
+  }
+  function updateSport() {
+    const off = $('qSport').value === 'none';
+    $('qSportLevel').disabled = off;
+    $('qSportLevel').parentElement.hidden = off;
+    document.querySelector('[data-group="sportDays"]').hidden = off;
+    chipEls('sportDays').forEach(input => { input.disabled = off; });
+    $('sportHint').textContent = off ? '无其他运动，强度和固定运动日不参与排期。' : '固定在周几（可多选，这些天不排力量课）';
+  }
+  function openQuiz() {
+    quizOwner = profiles.active;
+    clearQuizErrors();
+    const draft = quizDrafts.get(quizOwner);
+    $('quizSource').textContent = draft ? '已恢复本页未保存的草稿，请核对。' : store.planData?.q
+      ? '来自当前档案上次保存的问卷，请核对后再生成。' : '新问卷。预选项为系统默认值，请按实际情况核对。';
+    if (draft) {
+      quizFields.forEach((field, i) => {
+        if (field.type === 'checkbox') field.checked = draft.values[i];
+        else field.value = draft.values[i];
+      });
+      quizDetails.forEach((detail, i) => detail.open = draft.open[i]);
+    } else {
+      fillQuiz(store.planData?.q || newQuiz());
+      quizDetails.forEach(detail => detail.open = false);
+    }
+    updateSport();
+    updateQuizDraftStatus();
+  }
+  quizForm.addEventListener('input', e => {
+    const field = e.target;
+    if (field.id === 'qSport') updateSport();
+    if (field.type === 'checkbox' && field.checked && field.closest('.qchips[data-group="inj"]')) {
+      chipEls('inj').forEach(chip => {
+        if (chip !== field && (chip.value === 'none' || field.value === 'none')) chip.checked = false;
+      });
+      $('qInjError').hidden = true;
+      chipEls('inj')[0].removeAttribute('aria-invalid');
+      chipEls('inj')[0].removeAttribute('aria-describedby');
+    }
+    if (field.validity?.valid && field.hasAttribute('aria-invalid')) {
+      $(field.id + 'Error')?.remove();
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    }
+    rememberQuizDraft();
+  });
+  $('btnDiscardQuiz').onclick = () => {
+    quizDrafts.delete(quizOwner);
+    openQuiz();
+  };
+  function validateQuiz() {
+    clearQuizErrors();
+    let first = null;
+    for (const field of quizFields) {
+      let message = '';
+      if (!field.validity.valid) {
+        if (field.validity.valueMissing) message = field.tagName === 'SELECT' ? '请选择一项' : '请填写此项';
+        else if (field.validity.rangeUnderflow || field.validity.rangeOverflow) {
+          message = field.max ? `请输入 ${field.min}–${field.max} 范围内的数值` : `请输入不小于 ${field.min} 的数值`;
+        } else message = field.validity.stepMismatch ? '请输入整数' : '请输入有效数值';
+      }
+      if (!message) continue;
+      const error = document.createElement('span');
+      error.className = 'qerror';
+      error.id = field.id + 'Error';
+      error.textContent = message;
+      field.after(error);
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', error.id);
+      const detail = field.closest('details');
+      if (detail) detail.open = true;
+      first ||= field;
+    }
+    if (!getChips('inj').length) {
+      const field = chipEls('inj')[0];
+      $('qInjError').textContent = '请选择无伤病或相关身体限制';
+      $('qInjError').hidden = false;
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', 'qInjError');
+      first ||= field;
+    }
+    if (first) {
+      first.focus();
+      (first.closest('label') || first).scrollIntoView({ block: 'center' });
+    }
+    return !first;
+  }
+  quizForm.onsubmit = e => {
+    e.preventDefault();
     if (guard()) return;
+    if (activeProfile().kind !== 'custom' || quizOwner !== profiles.active) { goPage('train'); return; }
+    if (!validateQuiz()) return;
     const q = readQuiz();
-    if (q.weight < 40 || q.weight > 150 || q.height < 140 || q.height > 220) { toast('请检查身高体重是否填写正确'); return; }
-    store.planData = Coach.generate(q);
-    PL = Coach.buildPlan(store.planData);
-    save();
+    const choice = id => $(id).selectedOptions[0]?.textContent || '未选';
+    const checked = group => [...chipEls(group)].filter(el => el.checked).map(el => el.parentElement.textContent.trim()).join('、') || '无';
+    const review = [choice('qSex') + ' · ' + q.age + ' 岁 · ' + q.height + ' cm · ' + q.weight + ' kg',
+      choice('qPrimary') + ' · 训练年限 ' + choice('qYears') + ' · 每周 ' + q.days + ' 次，每次 ' + q.minutes + ' 分钟',
+      '场地 ' + choice('qGym') + ' · 器材 ' + checked('homeEquip'),
+      '其他运动 ' + choice('qSport') + (q.sport === 'none' ? '' : ' · ' + choice('qSportLevel') + ' · ' + checked('sportDays')),
+      '伤病 ' + checked('inj') + ' · 补剂 ' + checked('supp')];
+    if (!confirm('请核对以下信息，确认后生成并保存计划。\n\n' + review.join('\n'))) return;
+    const planData = Coach.generate(q);
+    const next = Coach.buildPlan(planData);
+    if ((readRaw(PKEY) !== JSON.stringify(profiles) && !saveProfiles()) || !save({ ...store, planData })) {
+      rememberQuizDraft();
+      $('quizSaveError').textContent = '保存失败。请清理浏览器存储空间后重试，已填写的内容仍在。';
+      $('quizSaveError').hidden = false;
+      return;
+    }
+    PL = next;
+    quizDrafts.delete(quizOwner);
+    updateQuizDraftStatus();
     renderAll();
     goPage('train');
     toast('专属计划已生成！');
@@ -3038,6 +3316,19 @@
     $('profileAv').textContent = (activeProfile().name || '档')[0];
   }
   $('profileSel').onchange = e => switchProfile(e.target.value);
+  const personalProfiles = () => profiles.list.filter(p => p.kind === 'custom' && !p.cloud);
+  function createPersonalPlan() {
+    const own = personalProfiles();
+    if (own.length === 1 && own[0].id === 'friend') { switchProfile('friend'); return; }
+    if (!own.length) { $('btnAddProfile').click(); return; }
+    if (window.matchMedia('(max-width:640px)').matches) openSheet();
+    else {
+      $('profileSel').focus();
+      try { $('profileSel').showPicker?.(); } catch (e) { /* 仍可用原档案选择框 */ }
+      toast('请选择自己的档案，或新建档案');
+    }
+  }
+  $('btnCreatePersonalPlan').onclick = createPersonalPlan;
   $('btnAddProfile').onclick = () => { $('pmName').value = ''; $('profileModal').classList.add('open'); };
   $('pmClose').onclick = () => $('profileModal').classList.remove('open');
   $('profileModal').onclick = e => { if (e.target === $('profileModal')) $('profileModal').classList.remove('open'); };
@@ -3065,6 +3356,18 @@
   }
   function renderNav() {
     const isMe = PL === PLAN;
+    $('exampleEntry').hidden = !isMe || isRo();
+    if (isMe && !isRo()) {
+      const own = personalProfiles();
+      const defaultOnly = own.length === 1 && own[0].id === 'friend';
+      const key = dataKey('friend');
+      const friend = defaultOnly && (pendingStores.get('friend') || parseObj(readRaw(key)) || parseObj(readRaw(BAK(key))));
+      let label = '创建我的计划', hint = '准备好开始自己的训练了吗？';
+      if (friend?.planData) { label = '回到我的计划'; hint = '继续记录自己的训练。'; }
+      else if (own.length && !defaultOnly) { label = '选择个人档案'; hint = '切换到你自己的训练档案。'; }
+      $('btnCreatePersonalPlan').textContent = label;
+      $('exampleEntryHint').textContent = hint;
+    }
     $('navDorm').style.display = isMe ? '' : 'none';
     $('navKnee').style.display = isMe ? '' : 'none';
     $('navQuiz').style.display = isMe ? 'none' : '';
@@ -3121,6 +3424,9 @@
     $('accountActions').hidden = !signedIn;
     $('accountSecurity').hidden = !signedIn;
     $('syncRecovery').hidden = !Account.hasRecovery;
+    for (const id of ['preferLocal','preferCloud','undoConflict','clearConflict']) {
+      $(id).disabled = Account.syncing;
+    }
     const conflicts = Account.conflicts;
     $('syncConflict').hidden = !signedIn || !conflicts;
     if (signedIn && conflicts) {
@@ -3262,6 +3568,16 @@
         li.textContent = before.label + ' · ' + (before.title || context.sessions[before.session]) + ' → ' +
           (change.title || context.sessions[change.session]) + (change.exercises.length ?
             ' · ' + change.exercises.map(item => `${EX[item.id].name} ${item.sets}×${item.reps}`).join('、') : '');
+        if (change.exercises.length) {
+          const items = change.exercises.map(item => ({ sets:item.sets, rx:{ r:item.reps, rest:getRx(item.id).rest } }));
+          const estimate = TrainingTools.minutesFor(items, 8);
+          const site = change.home ? '宿舍 / 居家' : '按原场地';
+          const budget = Number(advisorMessages.filter(m => m.role === 'user').at(-1)?.content.match(/(\d+)\s*分钟/)?.[1]);
+          const duration = site + ' · 约 ' + estimate + ' 分钟（含热身与休息）' + (budget && estimate > budget ? '，可能超时' : '');
+          li.append(' · ' + duration);
+          if (messages.lastElementChild) messages.lastElementChild.append(' ' + before.label + ' · ' + duration + ' · ' + change.exercises.map(item => EX[item.id].name).join('、'));
+          messages.scrollTop = messages.scrollHeight;
+        }
         lines.append(li);
       }
       const apply = document.createElement('button');
@@ -3370,6 +3686,10 @@
     store = loadStore(profiles.active);
     const p = activeProfile();
     PL = p.kind === 'me' ? PLAN : (store.planData ? Coach.buildPlan(store.planData) : null);
+    if ($('page-quiz').classList.contains('active')) {
+      if (p.kind === 'me') goPage('train');
+      else if (quizOwner !== profiles.active || !quizDrafts.has(quizOwner)) openQuiz();
+    }
     if (logContext && logContext.profile !== profiles.active) closeLog();
     updateWorkClocks();
     if (timerProfile && timerProfile !== profiles.active) stopTimer();
@@ -3437,19 +3757,24 @@
     const nick = $('syncNick').value.trim();
     if (!nick) { toast('先填你的昵称'); return; }
     if (!confirm('空间成员可查看本机所有访客档案，包括问卷、伤病、笔记与体重。请确认已获档案本人同意。退出不会删除云端数据。继续？')) return;
-    try { const code = await Sync.create(nick); reloadFromStorage(); renderAll(); toast('空间已创建，同步码：' + code); }
+    try { const code = await Sync.create(nick); $('syncNick').value = ''; reloadFromStorage(); renderAll(); toast('空间已创建，同步码：' + code); }
     catch (e) { toast('创建失败：' + e.message); }
   };
   $('btnJoinSpace').onclick = async () => {
     const nick = $('syncNick2').value.trim(), code = $('syncCode').value.trim();
     if (!nick || !code) { toast('请填写昵称和同步码'); return; }
     if (!confirm('空间成员可查看本机所有访客档案，包括问卷、伤病、笔记与体重。请确认已获档案本人同意。退出不会删除云端数据。继续？')) return;
-    try { await Sync.join(code, nick); reloadFromStorage(); renderAll(); toast('已加入同步空间'); }
+    try {
+      await Sync.join(code, nick);
+      $('syncCode').value = $('syncNick2').value = '';
+      reloadFromStorage(); renderAll(); toast('已加入同步空间');
+    }
     catch (e) { toast(e.status === 404 ? '同步码不存在，请检查' : '加入失败：' + e.message); }
   };
 
   /* ---------- 导航 ---------- */
   function goPage(name) {
+    if (name === 'quiz' && activeProfile().kind === 'me') name = 'train';
     if (PL === null && !['quiz', 'library', 'equipment', 'advisor', 'guide', 'sync'].includes(name)) name = 'quiz';
     if (!/^[a-z]+$/.test(name)) return;
     const b = document.querySelector(`.nav-item[data-page="${name}"]`);
@@ -3467,8 +3792,7 @@
     if (name === 'advisor') renderAdvisor();
     if (name === 'equipment') renderEquipment();
     if (name === 'library') renderLib();
-    if (name === 'quiz' && PL && PL.meta) fillQuiz(PL.meta.q);
-    else if (name === 'quiz') fillQuiz(store.planData ? store.planData.q : Coach.defaultQ());
+    if (name === 'quiz') openQuiz();
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => goPage(b.dataset.page));
@@ -3504,6 +3828,18 @@
   $('bnNewProfile').onclick = () => { closeSheet(); $('btnAddProfile').click(); };
   $('bnMore').onclick = () => { $('bnSheet').classList.contains('open') ? closeSheet() : openSheet(); };
   $('btnTrainingProfile').onclick = openSheet;
+  const sidebar = document.querySelector('.sidebar');
+  sidebar.onscroll = () => { $('navTop').hidden = sidebar.scrollTop < 36; };
+  $('navTop').onclick = () => {
+    sidebar.scrollTop = 0;
+    $('profileSel').focus({ preventScroll:true });
+  };
+  sidebar.addEventListener('keydown', event => {
+    if (event.key === 'Home' && !event.target.matches('input,select,textarea')) {
+      event.preventDefault();
+      $('navTop').click();
+    }
+  });
   $('bnSheetClose').onclick = closeSheet;
   $('bnSheetMask').onclick = closeSheet;
 
@@ -3678,7 +4014,9 @@
   if (location.hash) goPage(location.hash.slice(1));
   else if (PL === null) goPage('quiz');
   else if (savedPage && $('page-' + savedPage)) goPage(savedPage);
-  if (!readRaw('fitstudio_guide_v1') && !migratedInfo) showGuide();
+  if (!readRaw('fitstudio_guide_v1') && !migratedInfo) {
+    showGuide(!location.hash && !savedPage && PL === PLAN && !isRo());
+  }
   if (migratedInfo) { try { localStorage.setItem('fitstudio_guide_v1', '1'); } catch (e) { /* 忽略 */ } }
   renderStatus();
   renderBackupCard();
@@ -3709,8 +4047,124 @@
   });
   requestAnimationFrame(() => { mainP.resize(); requestAnimationFrame(loop); });
 
-  /* ---------- PWA：离线缓存 ---------- */
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* 离线缓存不可用时静默降级 */ });
+  /* ---------- PWA：下载更新并由当前标签页确认刷新 ---------- */
+  const appVersion = new URL(document.currentScript.src).searchParams.get('v');
+  $('appVersion').textContent = $('moreAppVersion').textContent = '离线资源 v' + appVersion;
+  $('bnAppUpdate').onclick = () => {
+    goPage('guide');
+    $('appUpdate').focus({ preventScroll: true });
+    $('appUpdate').scrollIntoView({ block: 'start' });
+  };
+  if (!('serviceWorker' in navigator)) {
+    $('updateStatus').textContent = '当前浏览器不支持应用内更新，请使用浏览器刷新。';
+    $('checkUpdate').disabled = true;
+    return;
   }
+  const sw = navigator.serviceWorker;
+  let registration, watchedWorker, controller = sw.controller;
+  let controllerChanged = false, dismissedWorker, requestedWorker, reloadTimeout;
+  let checking = false, lastUpdateCheck = 0, updateMessage = '正在检查更新…', activationError = '';
+  const updateTarget = () => controller && (registration?.waiting || (controllerChanged ? controller : null));
+  function updateBlocked() {
+    if (document.visibilityState !== 'visible') return '请先回到应用前台';
+    if (storageProblem || pendingStores.size) return '请先处理存储异常或导出备份';
+    if (logContext || document.querySelector('.modal.open, .bn-sheet.open, dialog[open]')) return '请先完成并关闭当前弹层';
+    if (timerId !== null || [...workClocks.values()].some(c => c.from !== null || (!c.done && c.elapsed > 0)))
+      return '请先结束或重置训练计时';
+    if ($('quizForm')?.dataset.dirty === 'true') return '请先保存或放弃问卷草稿';
+    if (advisorProposal || document.querySelector('form[data-working]')) return '请先完成当前操作';
+    const drafts = document.querySelectorAll('#bwInput, #liftWeight, #liftReps, #advisorInput, ' +
+      '#accountForm input, #accountResetForm input, #accountManage input, #syncNick, #syncCode, #syncNick2');
+    if ([...drafts].some(input => !input.closest('[hidden]') && !input.disabled && !input.readOnly &&
+      input.type !== 'checkbox' && (input.value.trim() || input.validity.badInput))) return '请先保存或清空未提交的表单';
+    if (document.activeElement?.matches('input, textarea, select')) return '请先结束填写';
+    return '';
+  }
+  function renderUpdate() {
+    const target = updateTarget();
+    const blocked = target && updateBlocked();
+    const applyDisabled = !!blocked || !!requestedWorker;
+    const checkDisabled = checking || !!requestedWorker;
+    const bannerHidden = !target || target === dismissedWorker || !!blocked || !!requestedWorker ||
+      $('page-guide').classList.contains('active');
+    if ($('updateApply').hidden !== !target) $('updateApply').hidden = !target;
+    if ($('updateApply').disabled !== applyDisabled) $('updateApply').disabled = applyDisabled;
+    if ($('checkUpdate').disabled !== checkDisabled) $('checkUpdate').disabled = checkDisabled;
+    if ($('updateBanner').hidden !== bannerHidden) $('updateBanner').hidden = bannerHidden;
+    const message = requestedWorker ? '正在应用更新…' : target ?
+      (blocked ? '新版本已就绪，' + blocked + '。' : activationError || '新版本已就绪，确认后将重新加载应用。') :
+      registration?.installing ? (controller ? '正在下载更新，可继续训练。' : '正在准备离线资源…') :
+      checking ? '正在检查更新…' : !navigator.onLine ? '当前离线，联网后可检查更新。' : updateMessage;
+    if ($('updateStatus').textContent !== message) $('updateStatus').textContent = message;
+  }
+  function watchWorker() {
+    const worker = registration?.installing;
+    if (!worker || worker === watchedWorker) return;
+    watchedWorker = worker;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'redundant' && !registration.waiting)
+        updateMessage = '更新下载失败，可继续使用当前版本，稍后重试。';
+      if (worker.state === 'installed' || worker.state === 'activated') updateMessage = '当前已是最新版本。';
+      renderUpdate();
+    });
+    renderUpdate();
+  }
+  async function checkForUpdate(force = false) {
+    if (checking || requestedWorker || (!force && (updateTarget() || Date.now() - lastUpdateCheck < 900000))) return;
+    checking = true;
+    activationError = '';
+    lastUpdateCheck = Date.now();
+    renderUpdate();
+    try {
+      if (!registration) {
+        registration = navigator.onLine ? await sw.register('sw.js', { updateViaCache: 'none' }) : await sw.getRegistration();
+        registration?.addEventListener('updatefound', watchWorker);
+        watchWorker();
+      }
+      if (navigator.onLine && registration?.active && !registration.installing) {
+        updateMessage = '当前已是最新版本。';
+        await registration.update();
+        watchWorker();
+      }
+    } catch (error) { updateMessage = '检查更新失败，可继续使用当前版本，稍后重试。'; }
+    finally { checking = false; renderUpdate(); }
+  }
+  function reloadForUpdate() {
+    if (!updateBlocked()) location.reload();
+    else renderUpdate();
+  }
+  function applyUpdate() {
+    const target = updateTarget();
+    if (!target || requestedWorker || updateBlocked()) { renderUpdate(); return; }
+    if (target === controller) { reloadForUpdate(); return; }
+    activationError = '';
+    requestedWorker = target;
+    renderUpdate();
+    function activationFailed() {
+      requestedWorker = null;
+      activationError = '更新未完成，可继续使用当前页面，稍后重试。';
+      renderUpdate();
+    }
+    reloadTimeout = setTimeout(activationFailed, 15000);
+    try { target.postMessage({ type: 'SKIP_WAITING' }); }
+    catch (error) { clearTimeout(reloadTimeout); activationFailed(); }
+  }
+  sw.addEventListener('controllerchange', () => {
+    if (controller && controller !== sw.controller) controllerChanged = true;
+    controller = sw.controller;
+    activationError = '';
+    if (requestedWorker && controller === requestedWorker) {
+      requestedWorker = null;
+      clearTimeout(reloadTimeout);
+      reloadForUpdate();
+    } else renderUpdate();
+  });
+  $('checkUpdate').onclick = () => checkForUpdate(true);
+  $('updateApply').onclick = $('updateBannerApply').onclick = applyUpdate;
+  $('updateLater').onclick = () => { dismissedWorker = updateTarget(); renderUpdate(); };
+  window.addEventListener('online', () => checkForUpdate(true));
+  window.addEventListener('offline', renderUpdate);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  setInterval(() => { if (updateTarget() || requestedWorker || !$('updateApply').hidden) renderUpdate(); }, 500);
+  checkForUpdate();
 })();

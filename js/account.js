@@ -173,7 +173,6 @@ const Account = (() => {
 
   // 选择只对预览过的本机快照和云端版本生效。请求期间仍可继续记组。
   async function runSync(action) {
-    statusText('正在同步…');
     for (let attempt = 0; attempt < 5; attempt++) {
       const latest = await api('account/data');
       ensureUser();
@@ -247,10 +246,18 @@ const Account = (() => {
     if (!user) return Promise.resolve();
     if (action && !['local', 'cloud', 'undo'].includes(action)) return Promise.reject(new Error('未知同步操作'));
     if (busy && action) return Promise.reject(new Error('正在同步，请稍后再试。'));
-    if (!busy) busy = runSync(action).catch(error => {
-      statusText(error.status === 401 ? '登录已过期，本机修改已保留。请重新登录。' : '同步暂缓 · ' + error.message);
-      throw error;
-    }).finally(() => { busy = null; });
+    if (!busy) {
+      // 重新联网时本轮已包含离线编辑，取消那次尚未触发的延迟同步。
+      clearTimeout(timer);
+      busy = runSync(action).catch(error => {
+        statusText(error.status === 401 ? '登录已过期，本机修改已保留。请重新登录。' : '同步暂缓 · ' + error.message);
+        throw error;
+      }).finally(() => {
+        busy = null;
+        notify('status');
+      });
+      statusText('正在同步…');
+    }
     return busy;
   }
 
@@ -375,6 +382,7 @@ const Account = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
   return { storage, init, signIn, logout, sync, api, recoveryBackup, clearRecovery,
+    get syncing() { return !!busy; },
     get conflicts() { return pending?.conflicts; },
     get hasRecovery() { return !!user && disk.getItem(recoveryKey) !== null; },
     get user() { return user; },
