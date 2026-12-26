@@ -753,9 +753,13 @@
     const { fatigue, events } = TrainingTools.dashboard(history, EX, historyUnit, todayISO, 28);
     const { streak, counts } = Experience.summary(history, todayISO, selDate);
     const plan = sessionPlan(todayISO);
-    const gear = [...new Set(plan.items.flatMap(item => (EX[item.id]?.equip || '').split('/')).filter(Boolean))];
-    $('todayPlan').textContent = (todayISO === selDate ? '今天' : '回到今天 ↗ ' + sessionOf(todayISO).title) +
-      (plan.items.length ? ' · 约 ' + plan.minutes + ' 分钟 · ' + gear.join(' / ') : ' · ' + (todayISO === selDate ? '按计划休息或活动' : '无力量课'));
+    const today = sessionOf(todayISO);
+    const gear = [...sessionGear(today, plan.items).keys()];
+    const equipment = gear.length > 3 ? gear.slice(0, 2).join('、') + '等 ' + gear.length + ' 项' : gear.join('、');
+    const title = todayISO === selDate ? '今天' : '回到今天 ↗ ' + today.title;
+    $('todayPlan').textContent = plan.items.length
+      ? title + ' · 约 ' + plan.minutes + ' 分钟 · ' + (equipment || '无需器械')
+      : title + (todayISO === selDate ? ' · 按计划休息或活动' : ' · 无力量课');
     $('todayPlan').onclick = () => {
       if (todayISO !== selDate) selectTrainingDate(todayISO);
       else $('sessionListTitle').scrollIntoView({ block:'start' });
@@ -971,7 +975,7 @@
       updateExInfo();
     }
     if ($('trainingDemo').open && hasEx) renderTrainingThumbnails();
-    renderFlex(); renderEquip(); renderWarmup(); renderCoach(); renderWeeklyReview();
+    renderFlex(); renderEquip(sess, plan.items); renderWarmup(); renderCoach(); renderWeeklyReview();
   }
 
   function renderTrainingThumbnails() {
@@ -1102,14 +1106,17 @@
     for (const [re, p] of GEAR_ICONS) if (re.test(name)) return SVG(p);
     return SVG('<circle cx="12" cy="12" r="4"/>');
   };
-  function renderEquip() {
-    const sess = sessionOf(selDate);
+  function sessionGear(sess, items) {
     const map = new Map();
     (sess.extraGear || []).forEach(g => map.set(g, ['热身']));
-    exList(selDate).forEach(id => (EX[id].gear || []).forEach(g => {
+    items.forEach(({ id }) => (EX[id].gear || []).forEach(g => {
       if (!map.has(g)) map.set(g, []);
       map.get(g).push(EX[id].name);
     }));
+    return map;
+  }
+  function renderEquip(sess, items) {
+    const map = sessionGear(sess, items);
     const box = $('equipList');
     $('gearCount').textContent = map.size ? `${map.size} 项` : '无需器械';
     if (!map.size) {
@@ -1504,7 +1511,10 @@
   let guideIdx = 0, welcomeGuide = false, guideTrigger = null;
   function renderGuide() {
     if (welcomeGuide) {
-      $('guideStep').innerHTML = '<h3 id="guideHeading">从你的训练目标开始</h3><p>填写一份健身问卷，即可生成适合自己目标、时间与器械的训练计划。</p><p>也可先试篮球示例，按可用时间缩短训练。首次联网缓存后可离线使用，本机版请定期导出，云版需登录联网同步。</p>';
+      $('guideStep').innerHTML = '<h3 id="guideHeading">从你的训练目标开始</h3>' +
+        '<p>填写问卷，按目标、时间和器械生成个人计划。想为篮球做体能训练，或在宿舍短练？可先试篮球示例。</p>' +
+        '<p>周四宿舍课约 20 分钟，准备泡沫轴、弹力带和垫子。选中周四，点「沉浸训练」即可开始。</p>' +
+        '<p>首次联网缓存后可离线使用。本机版请定期导出，云版需登录联网同步。</p>';
       $('guideDots').hidden = true;
       $('guideNext').textContent = '创建我的计划';
       $('guideSkip').textContent = '先看篮球示例';
@@ -1712,15 +1722,15 @@
     if (!logContext?.focus) return;
     if (quickRecord()?.pain) { $('focusNext').textContent = '有不适记录，请暂停相关动作。自动切换已关闭。'; return; }
     const next = nextInSession();
-    if (dayRx(logContext.id, logContext.date).rest === 0) {
-      $('focusNext').textContent = '无计划休息，点完成动作切换 · 疼痛请停止';
-      return;
-    }
-    $('focusNext').textContent = (logContext.advance ? '休息结束自动' : '完成计划组后自动') +
+    const noRest = dayRx(logContext.id, logContext.date).rest === 0;
+    const when = noRest ? '达标后留 5 秒撤销，再自动' : '完成计划组后自动';
+    const pending = noRest ? '倒计时结束自动' : '休息结束自动';
+    $('focusNext').textContent = (logContext.advance ? pending : when) +
       (next ? '切换 · ' + EX[next].name : '结束本次训练') + ' · 疼痛请停止';
   }
   function cancelAdvance() {
     if (!logContext?.advance) return;
+    if (logContext.transitionOnly) stopTimer();
     logContext.advance = false;
     $('focusNext').textContent = '已暂停自动切换，可手动完成动作';
   }
@@ -1772,6 +1782,7 @@
     $('logClose').focus({ preventScroll: true });
   }
   function closeLog() {
+    if (logContext?.transitionOnly) stopTimer();
     $('logModal').classList.remove('open');
     document.body.classList.remove('logging-workout');
     document.querySelector('.app').inert = false;
@@ -1875,11 +1886,11 @@
     writeLog(date, sets, !!rec?.pain, rec?.painAt, rec, true);
     const saved = save();
     if (clock) { clock.elapsed = 0; clock.done = false; }
-    startTimer(id, dayRx(id, date).rest ?? 90);
-    if (logContext.focus && timerId === id && saved && !rec?.pain && sets.length >= dayRx(id, date).s) {
-      logContext.advance = true;
-      focusHint();
-    }
+    const rx = dayRx(id, date);
+    logContext.advance = logContext.focus && saved && !rec?.pain && sets.length >= rx.s;
+    logContext.transitionOnly = logContext.advance && rx.rest === 0;
+    startTimer(id, logContext.transitionOnly ? 5 : rx.rest ?? 90);
+    if (logContext.advance) focusHint();
     refreshAfterLog();
     renderQuickLog();
     $('logScroll').scrollTop = 0;
@@ -2004,14 +2015,17 @@
     const left = Math.ceil(restLeft() / 1000);
     $('restMeter').max = Math.ceil(timerTotal / 1000);
     $('restMeter').value = left;
-    $('timerExercise').textContent = EX[timerId].name + (pausedMs ? ' · 已暂停' : ' · 组间休息');
+    const purpose = logContext?.transitionOnly ? '切换倒计时' : '组间休息';
+    $('restTimer').ariaLabel = purpose;
+    $('btnTimer').ariaLabel = logContext?.transitionOnly ? '立即切换' : '结束休息';
+    $('timerExercise').textContent = EX[timerId].name + ' · ' + (pausedMs ? '已暂停' : purpose);
     $('btnTimerPause').textContent = pausedMs ? '继续' : '暂停';
     $('timerText').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   }
   // 只在启动和手动调整时保存。切回前台按截止时间校准，暂停期间保留余量。
   function saveRest() {
     try {
-      if (timerId === null) sessionStorage.removeItem(restKey);
+      if (timerId === null || logContext?.transitionOnly) sessionStorage.removeItem(restKey);
       else sessionStorage.setItem(restKey, JSON.stringify({
         id: timerId, profile: timerProfile, account: Account.user?.id ?? null, date: timerDate,
         end: timerEnd, pausedMs, total: timerTotal
@@ -2042,6 +2056,7 @@
   }
   function stopTimer() {
     clearInterval(timerInt);
+    if (logContext) logContext.transitionOnly = false;
     timerInt = timerId = timerProfile = timerDate = null;
     pausedMs = 0;
     warned = false;

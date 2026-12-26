@@ -149,6 +149,26 @@ async function main() {
     await focus.context().close();
     console.log('PASS offline immersive set, undo, rest transition and local 3:4 PNG download');
 
+    const dorm = await open(390, 844, true);
+    const thursday = new Date(2026, 11, 24, 12).getTime();
+    await dorm.clock.setFixedTime(thursday);
+    await dorm.reload();
+    await dorm.waitForSelector('#btnFocus');
+    assert.match(await dorm.textContent('#todayPlan'), /分钟.*泡沫轴.*瑜伽垫/);
+    await dorm.tap('#btnFocus');
+    assert.equal(await dorm.textContent('#logTitle'), '泡沫轴滚股四头');
+    await dorm.tap('#logQuickSave');
+    assert.match(await dorm.textContent('#timerExercise'), /切换倒计时/);
+    assert.equal(await dorm.textContent('#timerText'), '0:05');
+    await dorm.tap('#logUndoSet');
+    assert.ok(await dorm.isHidden('#restTimer'));
+    await dorm.clock.setFixedTime(thursday + 6000);
+    await dorm.tap('#logQuickSave');
+    await dorm.clock.setFixedTime(thursday + 11000);
+    await dorm.waitForFunction(() => document.getElementById('logTitle').textContent === '弹力带扩胸');
+    await dorm.context().close();
+    console.log('PASS daily equipment, no-rest countdown, undo and automatic advance');
+
     const personal = await open(390, 844, true, false);
     assert.equal(await personal.textContent('#guideNext'), '创建我的计划');
     assert.equal(await personal.textContent('#guideSkip'), '先看篮球示例');
