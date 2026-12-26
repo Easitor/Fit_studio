@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=37">
-  <link rel="stylesheet" href="css/workout-update.css?v=37">
+  <link rel="stylesheet" href="css/style.css?v=38">
+  <link rel="stylesheet" href="css/workout-update.css?v=38">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1037,31 +1037,34 @@
         <span id="logSetProgress"></span>
       </div>
       <progress id="setMeter" aria-label="计划组数完成进度" value="0" max="1"></progress>
-      <div id="workClock" hidden></div>
-      <div class="quick-adjust" id="weightControls" role="group" aria-label="调整重量">
-        <label for="quickWeight">重量 <small>kg</small></label>
-        <button type="button" id="weightDown" aria-label="减少重量">−</button>
-        <input id="quickWeight" type="number" inputmode="decimal" min="0" step="any" placeholder="0" enterkeyhint="next">
-        <button type="button" id="weightUp" aria-label="增加重量">＋</button>
-      </div>
-      <div class="quick-adjust" role="group" aria-label="调整完成量">
-        <label for="quickReps" id="quickRepLabel">次数</label>
-        <button type="button" id="amountDown" aria-label="减少完成量">−</button>
-        <input id="quickReps" type="number" inputmode="numeric" min="1" step="1" enterkeyhint="done">
-        <button type="button" id="amountUp" aria-label="增加完成量">＋</button>
-      </div>
-      <div class="quick-options">
-        <button type="button" id="addLoad" class="btn ghost" aria-controls="weightControls" hidden>＋ 添加负重</button>
-        <label id="stepControl">步长
-          <select id="weightStep" aria-label="重量调整步长">
-            <option value="0.5">0.5 kg</option><option value="1">1 kg</option>
-            <option value="2.5" selected>2.5 kg</option><option value="5">5 kg</option>
-          </select>
-        </label>
-        <label>RPE<select id="quickRpe" aria-label="RPE（可选）"></select></label>
+      <div id="logSetInputs">
+        <div id="workClock" hidden></div>
+        <div class="quick-adjust" id="weightControls" role="group" aria-label="调整重量">
+          <label for="quickWeight">重量 <small>kg</small></label>
+          <button type="button" id="weightDown" aria-label="减少重量">−</button>
+          <input id="quickWeight" type="number" inputmode="decimal" min="0" step="any" placeholder="0" enterkeyhint="next">
+          <button type="button" id="weightUp" aria-label="增加重量">＋</button>
+        </div>
+        <div class="quick-adjust" role="group" aria-label="调整完成量">
+          <label for="quickReps" id="quickRepLabel">次数</label>
+          <button type="button" id="amountDown" aria-label="减少完成量">−</button>
+          <input id="quickReps" type="number" inputmode="numeric" min="1" step="1" enterkeyhint="done">
+          <button type="button" id="amountUp" aria-label="增加完成量">＋</button>
+        </div>
+        <div class="quick-options">
+          <button type="button" id="addLoad" class="btn ghost" aria-controls="weightControls" hidden>＋ 添加负重</button>
+          <label id="stepControl">步长
+            <select id="weightStep" aria-label="重量调整步长">
+              <option value="0.5">0.5 kg</option><option value="1">1 kg</option>
+              <option value="2.5" selected>2.5 kg</option><option value="5">5 kg</option>
+            </select>
+          </label>
+          <label>RPE<select id="quickRpe" aria-label="RPE（可选）"></select></label>
+        </div>
+        <button type="button" class="coach-act" id="usePriorSet" hidden></button>
       </div>
       <p id="logLastSet" class="quick-last"></p>
-      <button type="button" class="coach-act" id="usePriorSet" hidden></button>
+      <button class="btn ghost" id="logExtraSet" type="button" hidden>留下再练一组</button>
       <button class="btn ghost" id="logDetailsBtn" type="button" aria-expanded="false" aria-controls="logDetails">组记录与调整</button>
     </div>
     <details id="logHistory" class="workout-notes">
@@ -1198,18 +1201,18 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=37"></script>
-<script src="js/motion.js?v=37"></script>
-<script src="js/exercises.js?v=37"></script>
-<script src="js/plan.js?v=37"></script>
-<script src="js/coach.js?v=37"></script>
-<script src="js/sync.js?v=37"></script>
-<script src="js/training-tools.js?v=37"></script>
-<script src="js/account.js?v=37"></script>
-<script src="js/plan-advisor.js?v=37"></script>
-<script src="js/equipment.js?v=37"></script>
-<script src="js/backup.js?v=37"></script>
-<script src="js/experience.js?v=37"></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/figure.js?v=38"></script>
+<script src="js/motion.js?v=38"></script>
+<script src="js/exercises.js?v=38"></script>
+<script src="js/plan.js?v=38"></script>
+<script src="js/coach.js?v=38"></script>
+<script src="js/sync.js?v=38"></script>
+<script src="js/training-tools.js?v=38"></script>
+<script src="js/account.js?v=38"></script>
+<script src="js/plan-advisor.js?v=38"></script>
+<script src="js/equipment.js?v=38"></script>
+<script src="js/backup.js?v=38"></script>
+<script src="js/experience.js?v=38"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>

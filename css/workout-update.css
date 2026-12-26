@@ -301,6 +301,8 @@
 .immersive #timerText{flex-basis:100%;text-align:center;margin-bottom:6px}
 .immersive .rest-actions button{flex:1}
 .immersive #logQuickSave:disabled{display:none}
+#logExtraSet{min-height:44px;color:var(--green2);margin-right:6px}
+#logSetInputs[hidden]+.quick-last{font-size:1.1rem;color:#e4fff0}
 .demo-box .player-top{position:sticky;top:0;z-index:5;gap:8px;flex-wrap:wrap;background:#141b24;padding-bottom:6px}
 .demo-box #mTitle{font-size:1.2rem;line-height:1.3}
 #mBadge{color:#b6eace;font-size:.9rem}

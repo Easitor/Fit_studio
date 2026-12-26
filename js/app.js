@@ -644,7 +644,8 @@
       const finished = !c.done && ms >= c.limit*1000;
       if (finished) {
         c.done = true; c.elapsed = ms; c.from = null;
-        beep(); vibrate([350,100,350]); toast(c.title + ' · 动作时间到');
+        beep(); vibrate([350,100,350]);
+        if (!quick || box.clock !== c || !logContext) toast(c.title + ' · 动作时间到');
         fill();
       }
       if (box.clock !== c || !box.isConnected) return;
@@ -1723,6 +1724,12 @@
   }
   $('amountDown').onclick = () => adjustQuick('quickReps', -1);
   $('amountUp').onclick = () => adjustQuick('quickReps', 1);
+  function renderSetStage(count) {
+    const pending = !!logContext.advance;
+    $('logSetTitle').textContent = pending ? '计划组已完成' : `第 ${count + 1} 组`;
+    $('logSetInputs').hidden = pending;
+    $('logExtraSet').hidden = !pending;
+  }
   function renderQuickLog() {
     const { id, date } = logContext;
     const rx = dayRx(id, date), unit = setUnit(rx);
@@ -1731,7 +1738,7 @@
     const last = sets[sets.length - 1];
     const priorSet = prior[Math.min(sets.length, prior.length - 1)];
     const preset = [last, priorSet].find(set => set && (!set.unit || set.unit === unit));
-    $('logSetTitle').textContent = `第 ${sets.length + 1} 组`;
+    renderSetStage(sets.length);
     $('logSetProgress').textContent = `已记 ${sets.length} / ${rx.s} 组`;
     $('logTarget').textContent = `计划 ${rx.s} 组 × ${rx.r}${unit === '次' ? ' 次' : ''} · ${weightText(EX[id], rx)}`;
     const baseWeight = presetWeight(id, rx);
@@ -1789,12 +1796,14 @@
     if (!logContext?.advance) return;
     if (logContext.transitionOnly) stopTimer();
     logContext.advance = false;
+    renderSetStage(setsOfRecord(quickRecord()).length);
     $('focusNext').textContent = '已暂停自动切换，可手动完成动作';
   }
   $('logScroll').addEventListener('input', cancelAdvance);
   $('logScroll').addEventListener('click', e => {
-    if (e.target.closest('button')) cancelAdvance();
+    if (e.target.closest('button,summary')) cancelAdvance();
   }, true);
+  $('logExtraSet').onclick = () => $('quickReps').focus();
   function logOverflow() {
     const box = $('logScroll');
     $('logMore').hidden = !logContext || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
@@ -1983,7 +1992,11 @@
     const saved = save();
     closeLog(); refreshAfterLog();
     if (!saved) return;
-    if (next) openLog(next, true);
+    if (next) {
+      openLog(next, true);
+      $('logQuickStatus').textContent = '已完成 ' + EX[id].name;
+      return;
+    }
     if (store.done[date] && !$('shareDay').hidden) {
       $('shareDay').focus();
       toast('训练完成 · ' + $('dayTotals').textContent);
@@ -2188,7 +2201,10 @@
     const left = Math.ceil(restLeft() / 1000);
     if (left <= 0) {
       const advanced = endRest(); beep(); vibrate([200, 100, 200, 100, 350]);
-      if (!advanced) toast('休息结束，可以开始下一组');
+      if (!advanced) {
+        if (logContext && !$('quickFeedback').hidden) $('logQuickStatus').textContent = '休息结束，可以开始下一组';
+        else toast('休息结束，可以开始下一组');
+      }
       return;
     }
     if (!pausedMs && left <= 3 && !warned) { warned = true; vibrate(60); }

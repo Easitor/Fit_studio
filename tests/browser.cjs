@@ -152,7 +152,10 @@ async function main() {
       if (n+1<planned) await focus.tap('#btnTimer');
     }
     assert.match(await focus.textContent('#focusNext'), /休息结束自动/);
+    assert.ok(await focus.isHidden('#logSetInputs'));
+    assert.equal(await focus.textContent('#logSetTitle'), '计划组已完成');
     await focus.tap('#logUndoSet');
+    assert.ok(await focus.isVisible('#logSetInputs'));
     assert.ok(await focus.isHidden('#restTimer'));
     assert.equal(await focus.textContent('#logTitle'), first);
     await focus.waitForTimeout(470);
@@ -201,6 +204,10 @@ async function main() {
     assert.match(await dorm.textContent('#todayPlan'), /分钟.*泡沫轴.*瑜伽垫/);
     await dorm.tap('#guideStart');
     assert.equal(await dorm.textContent('#logTitle'), '泡沫轴滚股四头');
+    await dorm.tap('#workClock .run');
+    await dorm.clock.setFixedTime(thursday + 60000);
+    await dorm.waitForSelector('#workClock.time-up');
+    assert.equal(await dorm.locator('#toast.show').count(), 0);
     assert.ok(await dorm.isHidden('#quickWeight') && await dorm.isHidden('#weightStep'));
     await dorm.tap('#addLoad');
     assert.equal(await dorm.inputValue('#quickWeight'), '0');
@@ -208,12 +215,21 @@ async function main() {
     await dorm.tap('#logQuickSave');
     assert.match(await dorm.textContent('#timerExercise'), /切换倒计时/);
     assert.equal(await dorm.textContent('#timerText'), '0:05');
+    assert.ok(await dorm.isHidden('#workClock'));
+    assert.match(await dorm.textContent('#logLastSet'), /60 秒/);
+    await dorm.tap('#logExtraSet');
+    assert.ok(await dorm.isVisible('#workClock') && await dorm.isHidden('#restTimer'));
+    assert.equal(await dorm.textContent('#logSetTitle'), '第 2 组');
+    assert.equal(await dorm.evaluate(() => document.activeElement.id), 'quickReps');
     await dorm.tap('#logUndoSet');
     assert.ok(await dorm.isHidden('#restTimer'));
-    await dorm.clock.setFixedTime(thursday + 6000);
+    await dorm.clock.setFixedTime(thursday + 66000);
     await dorm.tap('#logQuickSave');
-    await dorm.clock.setFixedTime(thursday + 11000);
+    await dorm.clock.setFixedTime(thursday + 71000);
     await dorm.waitForFunction(() => document.getElementById('logTitle').textContent === '弹力带扩胸');
+    assert.match(await dorm.textContent('#logQuickStatus'), /已完成 泡沫轴滚股四头/);
+    assert.equal(await dorm.locator('#toast.show').count(), 0);
+    assert.ok(await dorm.isVisible('#logSetInputs'));
     await dorm.tap('#addLoad');
     await dorm.fill('#quickWeight', '1.5');
     await dorm.tap('#logQuickSave');
