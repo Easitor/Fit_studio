@@ -504,6 +504,18 @@ async function main() {
     await second.waitForSelector('#syncConflict');
     assert.match(await second.textContent('#statusBar'), /同步暂停/);
     assert.match(await second.textContent('#conflictRows'), /本机 · 78.5.*云端 · 77.5/);
+    // 强制轮询与冲突面板重叠，避免在后台读取时接受一次无效点击。
+    let unblock;
+    const held = new Promise(resolve => { unblock = resolve; });
+    await second.route('**/api/account/data', async route => {
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    await second.click('#accountSync');
+    try {
+      await second.waitForSelector('#preferCloud:disabled');
+      assert.ok(await second.isDisabled('#preferLocal'));
+    } finally { unblock(); }
     await second.click('#preferCloud');
     await second.waitForSelector('#syncConflict', { state: 'hidden' });
     assert.equal(await second.textContent('#sideWeight'), '77.5');

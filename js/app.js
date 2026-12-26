@@ -3424,6 +3424,9 @@
     $('accountActions').hidden = !signedIn;
     $('accountSecurity').hidden = !signedIn;
     $('syncRecovery').hidden = !Account.hasRecovery;
+    for (const id of ['preferLocal','preferCloud','undoConflict','clearConflict']) {
+      $(id).disabled = Account.syncing;
+    }
     const conflicts = Account.conflicts;
     $('syncConflict').hidden = !signedIn || !conflicts;
     if (signedIn && conflicts) {
