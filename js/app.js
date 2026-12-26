@@ -76,7 +76,7 @@
   const fromISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const mondayOf = d => { const x = new Date(d); const wd = (x.getDay() + 6) % 7; return addDays(x, -wd); };
-  const todayISO = iso(new Date());
+  let todayISO = iso(new Date());
   const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
   function trainingDate(dateStr) {
     const d = fromISO(dateStr);
@@ -194,15 +194,15 @@
   }
 
   /* ---------- 周期 ---------- */
-  function weekIndex() {
+  function weekIndex(date = todayISO) {
     const total = PL && PL.meta ? PL.meta.weeks : 12;
-    const days = Math.floor((fromISO(todayISO) - fromISO(store.start)) / 86400000);
+    const days = Coach.dayDiff(date, store.start);
     return Math.min(total, Math.max(1, Math.floor(days / 7) + 1));
   }
 
   /* ---------- 处方（含自动校准与手动覆盖） ---------- */
-  function getRx(id) {
-    const w = weekIndex();
+  function getRx(id, date = todayISO) {
+    const w = weekIndex(date);
     let rx;
     if (PL === PLAN && !PLAN.RX[id]) rx = { s: 3, r: '8–12', rpe: 7, rest: 90, phase: PLAN.phaseOfWeek(w) };
     else rx = PL.rxFor(id, w);
@@ -317,12 +317,15 @@
       ...(advice.home ? { gym: false, warmup: [], cooldown: [], extraGear: [], note: '先用几分钟做轻松热身，再开始正式训练。', tips: '' } : {}) };
     return sess;
   };
+  function warmupMinutes(sess) {
+    return (Number((sess.note || '').match(/热身\s*(\d+)\s*分钟/)?.[1]) || 6) + 2;
+  }
   function sessionPlan(dateStr) {
     const sess = sessionOf(dateStr);
     const sw = store.exSwap[dateStr] || {};
     const choice = store.durationByDay[dateStr];
     const limit = choice?.key === keyOf(dateStr) ? Number(choice.minutes) : 0;
-    const warmup = (Number((sess.note || '').match(/热身\s*(\d+)\s*分钟/)?.[1]) || 6) + 2;
+    const warmup = warmupMinutes(sess);
     const logged = new Map();
     const checked = store.exDone[dateStr] || [];
     if (limit) {
@@ -334,7 +337,7 @@
     }
     const all = sess.ex.map((original, index) => {
       const id = sw[original] || original;
-      const rx = getRx(id);
+      const rx = getRx(id, dateStr);
       const adjusted = sess.advised?.find(item => item.id === original);
       if (adjusted && id === original) {
         rx.s = adjusted.sets;
@@ -406,7 +409,7 @@
   }
   function dayRx(id, date = selDate) {
     const item = sessionPlan(date).items.find(item => item.id === id);
-    return item ? { ...item.rx, s: item.sets } : EX[id]?.prepRx ? { ...EX[id].prepRx } : getRx(id);
+    return item ? { ...item.rx, s: item.sets } : EX[id]?.prepRx ? { ...EX[id].prepRx } : getRx(id, date);
   }
 
   function renderDuration(plan) {
@@ -1163,10 +1166,11 @@
   function renderCoach() {
     const box = $('coachList');
     if (!PL) { box.innerHTML = ''; return; }
-    const sug = Coach.suggestions(PL, store, weekIndex(), selDate, sessionPlan(selDate).items)
+    const week = weekIndex(selDate);
+    const sug = Coach.suggestions(PL, store, week, selDate, sessionPlan(selDate).items)
       .filter(s => !injuryActive() || s.kind === 'deload' || s.kind === 'hint');
     if (injuryActive()) sug.unshift({ kind: 'hint', text: '伤病周期间减少抓握训练，暂停加重建议。请逐项确认动作是否适合，必要时改为休息。' });
-    $('coachSub').textContent = PL.PHASES[PL.phaseOfWeek(weekIndex())].name + ' · 根据训练记录动态生成';
+    $('coachSub').textContent = PL.PHASES[PL.phaseOfWeek(week)].name + ' · 根据训练记录动态生成';
     if (!sug.length) {
       box.innerHTML = '<div class="coach-empty">当前没有需要调整的地方，按计划执行即可。练后记得点「记录」。</div>';
       return;
@@ -1192,7 +1196,7 @@
           save(); renderSession(); toast('今日动作已替换');
         };
         row.appendChild(b);
-      } else if (s.kind === 'deload') {
+      } else if (s.kind === 'deload' && week === weekIndex()) {
         const b = document.createElement('button');
         b.className = 'coach-act'; b.textContent = '本周减量';
         b.onclick = () => { if (guard()) return; store.forceDeload = weekIndex(); save(); renderWeek(); renderSession(); toast('本周已按减量周执行'); };
@@ -2672,10 +2676,10 @@
     $('performanceSpan').onchange = () => renderDashboard(history);
   }
   $('jumpCalendar').onclick = () => $('trainingHeatmapTitle').focus();
-  const currentHeatmapMonth = todayISO.slice(0, 7) + '-01';
-  const lastCalendarMonth = iso(addDays(fromISO(todayISO), 84)).slice(0, 7) + '-01';
+  const monthStart = date => date.slice(0, 7) + '-01';
+  const lastCalendarMonth = () => monthStart(iso(addDays(fromISO(todayISO), 84)));
   $('heatmapToday').onclick = () => {
-    heatmapMonthStart = currentHeatmapMonth;
+    heatmapMonthStart = monthStart(todayISO);
     heatmapDate = todayISO;
     renderTrainingHeatmap();
   };
@@ -2684,14 +2688,14 @@
     goPage('train');
     $('weekStrip').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
-  let heatmapMonthStart = currentHeatmapMonth;
+  let heatmapMonthStart = monthStart(todayISO);
   let heatmapDate = '';
   let heatmapProfile = '';
   function moveHeatmapMonth(direction) {
     const month = fromISO(heatmapMonthStart);
     month.setMonth(month.getMonth() + direction);
     const next = iso(month);
-    if (next > lastCalendarMonth) return;
+    if (next > lastCalendarMonth()) return;
     heatmapMonthStart = next;
     heatmapDate = '';
     renderTrainingHeatmap();
@@ -2741,7 +2745,7 @@
   function renderTrainingHeatmap() {
     if (heatmapProfile !== profiles.active) {
       heatmapProfile = profiles.active;
-      heatmapMonthStart = currentHeatmapMonth;
+      heatmapMonthStart = monthStart(todayISO);
       heatmapDate = '';
     }
     const first = fromISO(heatmapMonthStart);
@@ -2756,7 +2760,7 @@
       (days.has(todayISO) ? todayISO : active.at(-1) || dates[0]);
     $('heatmapMonth').textContent = `${first.getFullYear()} 年 ${first.getMonth() + 1} 月`;
     $('heatmapSummary').textContent = `${active.length} 天有训练记录 · ${totalSets} 组正式训练`;
-    $('heatmapNext').disabled = heatmapMonthStart === lastCalendarMonth;
+    $('heatmapNext').disabled = heatmapMonthStart >= lastCalendarMonth();
 
     const grid = $('heatmapGrid');
     const focusedDate = grid.contains(document.activeElement) ? document.activeElement.dataset.date : '';
@@ -3593,7 +3597,7 @@
       const session = advice?.session || (scope === 'week' ? keyOf(date) : PL.WEEK_MAP[weekday]);
       const planned = PL.SESSIONS[session];
       const entries = scope === 'week' ? sessionPlan(date).items.map(item => ({ id: item.id, sets: item.sets, reps: item.rx.r })) :
-        advice?.exercises || planned.ex.map(id => { const rx = getRx(id); return { id, sets: rx.s, reps: rx.r }; });
+        advice?.exercises || planned.ex.map(id => { const rx = getRx(id, date); return { id, sets: rx.s, reps: rx.r }; });
       const exercises = entries.map(item => ({ ...item, sets: Math.min(6, Math.max(1, item.sets || 3)),
         reps: String(item.reps).match(/\d{1,3}(?:[–\-~]\d{1,3})?(?:\/侧|\s?(?:秒|米|步|次|分钟))?/)?.[0] || '8–12' }));
       return { date, weekday, target: scope === 'week' ? date : String(weekday),
@@ -3609,6 +3613,26 @@
     advisorMessages.length = 0;
     advisorProposal = null;
     renderAdvisor();
+  }
+  function advisorTiming(change, date, limit = 0) {
+    const warmup = warmupMinutes(change.home ? {} : PL.SESSIONS[change.session]);
+    const actions = change.exercises.map(({ id, reps, sets }) => ({
+      original: id, main: true, rx: { r: reps, s: sets, rest: getRx(id, date).rest }
+    }));
+    const items = TrainingTools.shorten(actions, warmup, limit);
+    return { items, minutes: TrainingTools.minutesFor(items, warmup) };
+  }
+  function localAdvice(messages, context) {
+    const result = PlanAdvisor.suggest(messages, context, todayISO);
+    if (!result.minutes) return result;
+    const change = result.changes[0];
+    const day = context.days.find(entry => entry.target === change.target);
+    const { items, minutes } = advisorTiming(change, day.date, result.minutes);
+    if (minutes > result.minutes) {
+      return { reply: '计入热身和休息后，连第一组也需要约 ' + minutes + ' 分钟。请增加时间或选择改期。', changes: [] };
+    }
+    change.exercises = items.map(item => ({ id: item.original, sets: item.sets, reps: item.rx.r }));
+    return result;
   }
   function renderAdvisor() {
     if (advisorProfile !== profiles.active) {
@@ -3650,13 +3674,13 @@
           (change.title || context.sessions[change.session]) + (change.exercises.length ?
             ' · ' + change.exercises.map(item => `${EX[item.id].name} ${item.sets}×${item.reps}`).join('、') : '');
         if (change.exercises.length) {
-          const items = change.exercises.map(item => ({ sets:item.sets, rx:{ r:item.reps, rest:getRx(item.id).rest } }));
-          const estimate = TrainingTools.minutesFor(items, 8);
+          const { minutes: estimate } = advisorTiming(change, before.date);
           const site = change.home ? '宿舍 / 居家' : '按原场地';
-          const budget = Number(advisorMessages.filter(m => m.role === 'user').at(-1)?.content.match(/(\d+)\s*分钟/)?.[1]);
+          const budget = advisorProposal.minutes || Number(advisorMessages.findLast(m => m.role === 'user')?.content.match(/(\d+)\s*分钟/)?.[1]);
           const duration = site + ' · 约 ' + estimate + ' 分钟（含热身与休息）' + (budget && estimate > budget ? '，可能超时' : '');
           li.append(' · ' + duration);
-          if (messages.lastElementChild) messages.lastElementChild.append(' ' + before.label + ' · ' + duration + ' · ' + change.exercises.map(item => EX[item.id].name).join('、'));
+          const names = change.exercises.map(item => EX[item.id].name).join('、');
+          messages.lastElementChild?.append(' ' + before.label + ' · ' + duration + ' · ' + change.exercises.length + ' 个动作，' + names);
           messages.scrollTop = messages.scrollHeight;
         }
         lines.append(li);
@@ -3742,18 +3766,18 @@
     const restOnly = advisorMessages.some(message => message.role === 'user' && PlanAdvisor.injury(message.content));
     try {
       const result = Account.features.ai && Account.user && $('advisorConsent').checked && !restOnly ?
-        await Account.api('plan-advisor', 'POST', { messages, context, consent: true }) : PlanAdvisor.suggest(messages, context);
+        await Account.api('plan-advisor', 'POST', { messages, context, consent: true }) : localAdvice(messages, context);
       if (version !== advisorVersion) return;
       const changes = PlanAdvisor.validate(result.changes, context, restOnly);
       advisorMessages.push({ role: 'assistant', content: changes ? result.reply :
         '这份建议存在课表冲突或格式问题。请换个目标日期，或补充你希望怎么调整。' });
-      if (changes?.length) advisorProposal = { context, changes };
+      if (changes?.length) advisorProposal = { context, changes, minutes: result.minutes };
     } catch (error) {
       if (version !== advisorVersion) return;
-      const fallback = PlanAdvisor.suggest(messages, context);
+      const fallback = localAdvice(messages, context);
       const changes = PlanAdvisor.validate(fallback.changes, context, restOnly);
       advisorMessages.push({ role: 'assistant', content: error.message + (changes ? '\n应用内建议：' + fallback.reply : '') });
-      if (changes?.length) advisorProposal = { context, changes };
+      if (changes?.length) advisorProposal = { context, changes, minutes: fallback.minutes };
     } finally {
       delete $('advisorForm').dataset.working;
       $('advisorSend').textContent = '生成建议';
@@ -4066,9 +4090,45 @@
     if ($('guideModal').classList.contains('open')) closeGuide();
   });
 
+  // 跨日时仅让空闲的「今天」跟随时钟。进行中的训练、手选日期和草稿保留各自的日期。
+  function trainingClockActive() {
+    return timerId !== null || [...workClocks.values()].some(c => c.from !== null || (!c.done && c.elapsed > 0));
+  }
+  let midnightTimer;
+  function refreshToday() {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    clearTimeout(midnightTimer);
+    midnightTimer = setTimeout(refreshToday, midnight - now + 100);
+    const previous = todayISO;
+    todayISO = iso(now);
+    if (todayISO === previous) return;
+    if (selDate === previous && !logContext && !trainingClockActive() &&
+        !document.querySelector('#scheduleModal.open, #swapModal.open, #libModal.open, dialog[open]')) {
+      selDate = todayISO;
+      curExId = null;
+      $('trainingDemo').open = false;
+    }
+    if (heatmapDate === previous || !heatmapDate) {
+      heatmapDate = todayISO;
+      heatmapMonthStart = monthStart(todayISO);
+    }
+    if ($('advisorDate').value === previous && !advisorMessages.length && !$('advisorInput').value.trim()) {
+      $('advisorDate').value = todayISO;
+    }
+    renderWeek();
+    renderSession();
+    if ($('guideModal').classList.contains('open') && welcomeGuide) renderGuide();
+    if ($('page-track').classList.contains('active')) {
+      renderTrainingHeatmap();
+      renderExerciseHistory();
+      drawVolume();
+    }
+  }
   /* ---------- 回到前台：刷新数据与画面（锁屏/切 App 回来不错位） ---------- */
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
+    refreshToday();
     tickTimer();
     mainP.dirty = true;
     const anyModal = ['logModal', 'scheduleModal', 'swapModal', 'libModal', 'guideModal'].some(id => $(id).classList.contains('open'));
@@ -4091,6 +4151,8 @@
   }
   renderAll();
   restoreRest();
+  refreshToday();
+  window.addEventListener('pageshow', refreshToday);
   const savedPage = readRaw('fitstudio_page_v1');
   if (location.hash) goPage(location.hash.slice(1));
   else if (PL === null) goPage('quiz');
@@ -4150,7 +4212,7 @@
     if (document.visibilityState !== 'visible') return '请先回到应用前台';
     if (storageProblem || pendingStores.size) return '请先处理存储异常或导出备份';
     if (logContext || document.querySelector('.modal.open, .bn-sheet.open, dialog[open]')) return '请先完成并关闭当前弹层';
-    if (timerId !== null || [...workClocks.values()].some(c => c.from !== null || (!c.done && c.elapsed > 0)))
+    if (trainingClockActive())
       return '请先结束或重置训练计时';
     if ($('quizForm')?.dataset.dirty === 'true') return '请先保存或放弃问卷草稿';
     if (advisorProposal || document.querySelector('form[data-working]')) return '请先完成当前操作';

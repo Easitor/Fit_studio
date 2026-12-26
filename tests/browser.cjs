@@ -109,6 +109,32 @@ async function main() {
     await gym.click('#advisorSend');
     await gym.waitForSelector('#advisorProposal:not([hidden])');
     for (const id of ['advisorMessages','advisorProposal']) assert.match(await gym.textContent('#'+id), /宿舍.*约 \d+ 分钟/);
+    await gym.fill('#advisorInput', '改成周六，只能练 15 分钟');
+    await gym.click('#advisorSend');
+    const revised = await gym.textContent('#advisorProposal');
+    assert.match(revised, /周六.*宿舍/);
+    assert.ok(Number(revised.match(/约 (\d+) 分钟/)[1]) <= 15);
+    assert.ok(await gym.isHidden('#advisorActive'));
+    await gym.clock.setFixedTime(new Date(2026, 11, 24, 9).getTime());
+    await gym.reload();
+    await gym.selectOption('#advisorScope', 'week');
+    await gym.fill('#advisorDate', '2026-12-24');
+    await gym.fill('#advisorInput', '明天只能在宿舍练 12 分钟');
+    await gym.click('#advisorSend');
+    const proposal = await gym.textContent('#advisorProposal');
+    const estimate = Number(proposal.match(/约 (\d+) 分钟/)[1]);
+    assert.match(proposal, /12-25 周五/);
+    assert.ok(estimate <= 12);
+    await gym.click('#advisorProposal button');
+    await gym.click('.nav-item[data-page="train"]');
+    await gym.locator('#weekStrip > *').nth(4).click();
+    assert.equal(await gym.textContent('#sessionTitle'), '宿舍训练');
+    assert.match(await gym.textContent('#sessionDurationStatus'), new RegExp('预计 ' + estimate + ' 分钟'));
+    await gym.click('.nav-item[data-page="advisor"]');
+    await gym.click('#advisorActive summary');
+    await gym.click('#advisorActiveList button');
+    await gym.click('.nav-item[data-page="train"]');
+    assert.match(await gym.textContent('#sessionTitle'), /下肢力量/);
     await gym.context().close();
     console.log('PASS short viewport log dock, sticky demo name, sidebar Home and local advisor estimate');
 
@@ -205,6 +231,30 @@ async function main() {
     assert.ok(await dorm.locator('#equipCard').evaluate(el => el.open));
     await dorm.context().close();
     console.log('PASS guided first set, no-rest countdown, optional loads, manual advance and equipment');
+
+    const overnight = await open(390, 844, true);
+    async function resumeOn(date) {
+      await overnight.clock.setFixedTime(date.getTime());
+      await overnight.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    }
+    await resumeOn(new Date(2026, 11, 31, 23, 59));
+    await overnight.tap('#btnFocus');
+    await overnight.fill('#quickReps', '48');
+    await resumeOn(new Date(2027, 0, 1, 0, 1));
+    assert.equal(await overnight.inputValue('#quickReps'), '48');
+    await overnight.tap('#logQuickSave');
+    await overnight.tap('#logClose');
+    assert.equal(await overnight.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_v1')).logs[0].d), '2026-12-31');
+    await overnight.tap('#btnTrainingToday');
+    assert.match(await overnight.textContent('#sessionDate'), /今天.*1月1日/);
+    await resumeOn(new Date(2027, 0, 2, 0, 1));
+    assert.match(await overnight.textContent('#sessionDate'), /今天.*1月2日/);
+    assert.equal(await overnight.inputValue('#advisorDate'), '2027-01-02');
+    await overnight.tap('#openStreak');
+    assert.match(await overnight.textContent('#heatmapMonth'), /2027 年 1 月/);
+    assert.equal(await overnight.getAttribute('#heatmapGrid [aria-current=date]', 'data-date'), '2027-01-02');
+    await overnight.context().close();
+    console.log('PASS midnight keeps an active workout on its date and rolls idle calendar, month and planner forward');
 
     const personal = await open(390, 844, true, false);
     assert.equal(await personal.textContent('#guideNext'), '创建我的计划');

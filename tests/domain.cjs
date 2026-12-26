@@ -186,6 +186,21 @@ const suggest = content => A.suggest([{ role: 'user', content }], context).chang
 const changes = suggest('宿舍徒手练 20 分钟');
 assert.equal(A.validate(changes, context)[0].exercises[0].id, 'bw-squat');
 assert.equal(A.validate(suggest('受伤了'), context, true)[0].session, 'R');
+const dates = { ...context, days: [
+  context.days[0],
+  { ...context.days[0], weekday: 5, label: '周五', date: '2026-06-05', target: '2026-06-05' },
+  { ...context.days[0], weekday: 6, label: '周六', date: '2026-06-06', target: '2026-06-06' }
+] };
+const ask = (...lines) => A.suggest(lines.map(content => ({ role: 'user', content })), dates);
+const revised = ask('周五在宿舍练25分钟', '改成周六', '只有15分钟');
+assert.equal(revised.changes[0].target, '2026-06-06');
+assert.equal(revised.minutes, 15);
+assert.equal(revised.changes[0].home, true);
+assert.equal(ask('周五在宿舍练25分钟', '改到周六').changes.length, 2);
+assert.equal(ask('下周五练25分钟').changes.length, 0);
+assert.equal(ask('2026-07-01练25分钟').changes.length, 0);
+assert.equal(ask('周五练25分钟', '2026-06-06只能练20分钟').changes[0].target, '2026-06-06');
+console.log('PASS advisor corrections, time budget, multi-turn swap and out-of-week targets');
 context.days[0].locked = true;
 assert.equal(A.validate(changes, context), null);
 const backup = Backup.collect({ active: 'cloud:other', list: [
