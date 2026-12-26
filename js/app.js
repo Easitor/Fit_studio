@@ -599,7 +599,7 @@
 
   /* ---------- 训练页 ---------- */
   function weightText(ex, rx) {
-    if (rx.bw) return '徒手（伤病周）';
+    if (rx.bw) return '徒手';
     return rx.w ? `${rx.w} kg${rx.wManual ? '（手动）' : rx.wAuto ? '（校准）' : ''}` : ex.start;
   }
   // One clock per profile, date and exercise/step. No rest timer state is shared.
@@ -746,8 +746,10 @@
   }
   function renderDaily() {
     $('daily').hidden = !PL || isRo();
+    $('dayResults').hidden = true;
     $('shareDay').hidden = true;
     $('shareDay').onclick = null;
+    $('streakDetail').hidden = $('daily').hidden;
     if ($('daily').hidden) return;
     const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
     const { fatigue, events } = TrainingTools.dashboard(history, EX, historyUnit, todayISO, 28);
@@ -762,20 +764,43 @@
       : title + (todayISO === selDate ? ' · 按计划休息或活动' : ' · 无力量课');
     $('todayPlan').onclick = () => {
       if (todayISO !== selDate) selectTrainingDate(todayISO);
+      else if (plan.items.length) $('btnTrainingPrep').click();
       else $('sessionListTitle').scrollIntoView({ block:'start' });
     };
+    $('todayPlan').title = todayISO !== selDate ? '回到今天' : plan.items.length ? '查看热身与器械' : '查看清单';
     $('dailyRecovery').textContent = { pain:'有不适记录', sparse:'记录不足', high:'用力偏高', rising:'用力上升', steady:'负荷平稳' }[fatigue.signal];
     const pr = events[0];
     $('dailyPR').textContent = pr ? (EX[pr.id]?.name || pr.id) + ' ' + pr.value + pr.unit : '暂无新纪录';
     $('dailyStreak').textContent = streak + ' 天';
-    $('dailyStats').title = '查看数据记录。恢复参考来自近 7 天用力程度和不适记录，休息日不必追求连练。';
-    $('dailyStats').onclick = () => goPage('track');
+    $('streakDetail').textContent = streak
+      ? '截至' + (fatigue.recent.days.has(todayISO) ? '今天' : '昨天') + '，连续 ' + streak + ' 天有正式组。按计划休息即可。'
+      : '连续训练按有正式组记录的自然日统计，休息日不必追求连练。';
+    $('openBreakthrough').onclick = () => {
+      goPage('track');
+      if (pr) openRecord(pr);
+      else {
+        $('recentRecords').open = true;
+        $('recentRecordTitle').focus();
+      }
+    };
     if (counts.length) {
+      $('dayResults').hidden = false;
+      const day = selDate === todayISO ? '今日' : trainingDate(selDate);
+      const total = counts.reduce((sum, count) => sum + count, 0);
+      $('dayTotals').textContent = day + '已记 ' + counts.length + ' 个动作 · ' + total + ' 组';
       $('shareDay').hidden = false;
-      $('shareDay').textContent = '分享' + (selDate === todayISO ? '今日' : selDate.slice(5)) + '成绩';
       $('shareDay').onclick = () => Experience.preview(counts);
     }
   }
+  $('openRecovery').onclick = () => {
+    goPage('track');
+    $('fatigueTitle').focus();
+  };
+  $('openStreak').onclick = () => {
+    goPage('track');
+    $('heatmapToday').click();
+    $('trainingHeatmapTitle').focus();
+  };
   function renderTrainingHero(sess, exs, doneList) {
     const start = $('btnStartWorkout');
     const awaiting = exs.filter(id => !doneList.includes(id));
@@ -808,8 +833,8 @@
       };
     } else {
       const upcoming = Array.from({ length: 7 }, (_, i) => iso(addDays(fromISO(selDate), i + 1)))
-        .find(date => sessionOf(date).gym);
-      $('sessionLead').textContent = upcoming ? `下次健身房 · ${trainingDate(upcoming)}` : '本日没有健身房训练';
+        .find(date => sessionOf(date).ex.length);
+      $('sessionLead').textContent = upcoming ? '下次训练 · ' + trainingDate(upcoming) : '未来 7 天暂无训练安排';
       start.hidden = !upcoming;
       start.textContent = '查看下次训练';
       start.onclick = () => selectTrainingDate(upcoming);
@@ -1108,11 +1133,15 @@
   };
   function sessionGear(sess, items) {
     const map = new Map();
-    (sess.extraGear || []).forEach(g => map.set(g, ['热身']));
-    items.forEach(({ id }) => (EX[id].gear || []).forEach(g => {
+    items.forEach(({ id, rx }) => (EX[id].gear || []).forEach(g => {
+      if (rx.bw && g === '哑铃') return;
       if (!map.has(g)) map.set(g, []);
       map.get(g).push(EX[id].name);
     }));
+    for (const g of sess.extraGear || []) {
+      if (!map.has(g)) map.set(g, []);
+      map.get(g).push('热身');
+    }
     return map;
   }
   function renderEquip(sess, items) {
@@ -1510,11 +1539,17 @@
   ];
   let guideIdx = 0, welcomeGuide = false, guideTrigger = null;
   function renderGuide() {
+    const direct = welcomeGuide && PL === PLAN && !isRo() && !$('btnFocus').hidden && selDate === todayISO;
+    $('guideStart').hidden = !direct;
     if (welcomeGuide) {
       $('guideStep').innerHTML = '<h3 id="guideHeading">从你的训练目标开始</h3>' +
-        '<p>填写问卷，按目标、时间和器械生成个人计划。想为篮球做体能训练，或在宿舍短练？可先试篮球示例。</p>' +
-        '<p>周四宿舍课约 20 分钟，准备泡沫轴、弹力带和垫子。选中周四，点「沉浸训练」即可开始。</p>' +
+        '<p>填写问卷，按目标、时间和器械生成个人计划。也可以先试篮球体能或宿舍短训。</p>' +
+        '<p id="guideExample"></p>' +
         '<p>首次联网缓存后可离线使用。本机版请定期导出，云版需登录联网同步。</p>';
+      $('guideExample').textContent = direct
+        ? $('todayPlan').textContent + '。记组后保存在篮球示例档案。'
+        : '周四宿舍课约 20 分钟，准备泡沫轴、弹力带和垫子。可先在周历选中周四查看示范。';
+      if (direct) $('guideStart').textContent = '开始今日示例 · ' + $('sessionTitle').textContent;
       $('guideDots').hidden = true;
       $('guideNext').textContent = '创建我的计划';
       $('guideSkip').textContent = '先看篮球示例';
@@ -1551,10 +1586,14 @@
     else closeGuide();
   };
   $('guideSkip').onclick = closeGuide;
+  $('guideStart').onclick = () => {
+    closeGuide();
+    if (PL === PLAN && !isRo() && selDate === todayISO && !$('btnFocus').hidden) $('btnFocus').click();
+  };
   $('btnReplayGuide').onclick = () => showGuide();
   $('guideModal').onkeydown = e => {
     if (e.key !== 'Tab') return;
-    const first = $('guideNext'), last = $('guideSkip');
+    const first = $('guideNext'), last = $('guideStart').hidden ? $('guideSkip') : $('guideStart');
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
@@ -1589,6 +1628,14 @@
     if (/^(先徒手|徒手|自重|轻阻力带|泡沫轴)/.test(text)) return 0;
     return text.match(/^(?:(?:每手|配重片)\s*)?(\d+(?:\.\d+)?)(?:[–-]\d+(?:\.\d+)?)?\s*kg/i)?.[1] ?? '';
   }
+  function showLoadControls(show) {
+    $('weightControls').hidden = $('stepControl').hidden = !show;
+    $('addLoad').hidden = show;
+  }
+  $('addLoad').onclick = () => {
+    showLoadControls(true);
+    $('quickWeight').focus();
+  };
   function notePreview(id, date) {
     const { equipment, cue } = store.exerciseNotes[id] || {};
     const daily = store.sessionNotes[date]?.[id];
@@ -1683,9 +1730,12 @@
     $('logSetTitle').textContent = `第 ${sets.length + 1} 组`;
     $('logSetProgress').textContent = `已记 ${sets.length} / ${rx.s} 组`;
     $('logTarget').textContent = `计划 ${rx.s} 组 × ${rx.r}${unit === '次' ? ' 次' : ''} · ${weightText(EX[id], rx)}`;
-    if (unit === '秒' || !Number(preset?.w ?? presetWeight(id, rx))) {
-      $('logTarget').textContent += ' · 无额外负重填 0 kg' + (unit === '秒' ? '，记录实际秒数' : '');
-    }
+    const baseWeight = presetWeight(id, rx);
+    const weight = preset?.w ?? baseWeight;
+    const optionalLoad = baseWeight === 0 || (unit === '秒' && !baseWeight);
+    showLoadControls(!optionalLoad || Number(weight) > 0);
+    if (optionalLoad) $('logTarget').textContent += ' · 无额外负重按 0 kg 记';
+    if (unit === '秒') $('logTarget').textContent += ' · 记录实际秒数';
     $('quickRepLabel').textContent = unit === '次' ? '次数' : unit;
     $('amountDown').setAttribute('aria-label', '减少 1 ' + unit);
     $('amountUp').setAttribute('aria-label', '增加 1 ' + unit);
@@ -1698,20 +1748,23 @@
       reuse.onclick = () => {
         if (!canWriteLog()) return;
         $('quickWeight').value = same.w ?? 0;
+        if (same.w > 0) showLoadControls(true);
         $('quickReps').value = same.r;
         updateLogPlateTarget();
         $('logQuickStatus').textContent = '已填入上次重量和完成量，请确认后记组。';
       };
     }
-    $('quickWeight').value = preset?.w ?? presetWeight(id, rx);
+    $('quickWeight').value = optionalLoad ? weight || 0 : weight;
     updateLogPlateTarget();
     $('quickReps').value = preset?.r ?? (String(rx.r).match(/^\d+/)?.[0] || '');
     attachClock($('workClock'),['set',id,sets.length],timeTarget(rx.r),EX[id].name,true);
     $('quickRpe').value = '';
     $('logLastSet').textContent = last ? `刚记录 · ${setText(last, unit)}`
-      : priorSet ? `上次 · ${setText(priorSet, unit)}` : '确认重量和完成量后记录。';
+      : priorSet ? `上次 · ${setText(priorSet, unit)}` : '请按实际完成量记组。';
     $('logUndoSet').hidden = !sets.length;
     $('logFinishExercise').hidden = !sets.length || (store.exDone[date] || []).includes(id);
+    $('logFinishExercise').textContent = logContext.focus && !quickRecord()?.pain && nextInSession()
+      ? '完成并切换' : '完成动作';
     renderTimer();
   }
   function nextInSession() {
@@ -1912,17 +1965,25 @@
   $('logFinishExercise').onclick = finishExercise;
   function finishExercise() {
     if (!canWriteLog() || !setsOfRecord(quickRecord()).length) return;
+    if ($('workClock').clock?.from != null) {
+      $('logQuickStatus').textContent = '请先暂停动作计时，再完成动作。';
+      return;
+    }
     const focus = logContext.focus;
     const next = focus && !quickRecord()?.pain && nextInSession();
     const { id, date } = logContext;
+    if (timerId === id && timerDate === date && timerProfile === profiles.active) stopTimer();
     store.exDone[date] = [...new Set([...(store.exDone[date] || []), id])];
     if (exList(date).every(ex => store.exDone[date].includes(ex))) store.done[date] = true;
     Coach.calibrate(store);
     const saved = save();
     closeLog(); refreshAfterLog();
-    if (saved && next) openLog(next, true);
-    else if (saved && focus && !$('shareDay').hidden) $('shareDay').focus();
-    if (saved) toast('已完成 ' + EX[id].name + (focus && !next && !$('shareDay').hidden ? ' · 可在首页分享成绩' : ''));
+    if (!saved) return;
+    if (next) openLog(next, true);
+    if (store.done[date] && !$('shareDay').hidden) {
+      $('shareDay').focus();
+      toast('训练完成 · ' + $('dayTotals').textContent);
+    } else toast('已完成 ' + EX[id].name);
   }
   $('logSave').onclick = () => {
     if (!canWriteLog()) return;
@@ -2211,9 +2272,13 @@
     else {
       store.done[selDate] = true;
       store.exDone[selDate] = [...exList(selDate)];
-      toast('今日训练完成，干得漂亮！');
     }
-    save(); renderWeek(); renderSession();
+    const saved = save();
+    renderWeek(); renderSession();
+    if (saved && store.done[selDate]) {
+      if (!$('shareDay').hidden) $('shareDay').focus();
+      toast('已标记本次训练完成');
+    }
   };
 
   /* ---------- 动作库 ---------- */
@@ -2508,6 +2573,15 @@
     return PL && Object.hasOwn(EX, id) ? setUnit(EX[id].prepRx || getRx(id)) : '';
   }
   const metricNumber = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
+  function openRecord(event) {
+    const choice = $('historyExercise');
+    choice.value = event.id;
+    choice.onchange();
+    $('historyDate').value = event.date;
+    $('historyDate').onchange();
+    $('prSummary').parentElement.open = true;
+    $('prSummary').focus();
+  }
   function renderDashboard(history) {
     const span = Number($('performanceSpan').value);
     const report = TrainingTools.dashboard(history, EX, historyUnit, todayISO, span);
@@ -2591,15 +2665,7 @@
       button.type = 'button';
       button.textContent = event.date.slice(5) + ' · ' + (EX[event.id]?.name || event.id) + ' · ' + event.label +
         ' ' + event.before + ' → ' + event.value + ' ' + event.unit;
-      button.onclick = () => {
-        const choice = $('historyExercise');
-        choice.value = event.id;
-        choice.onchange();
-        $('historyDate').value = event.date;
-        $('historyDate').onchange();
-        $('prSummary').parentElement.open = true;
-        $('prSummary').focus();
-      };
+      button.onclick = () => openRecord(event);
       return button;
     }));
     if (!events.length) links.textContent = '首次成绩建立基线，突破后可在这里查看。';

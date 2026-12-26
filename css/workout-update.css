@@ -263,19 +263,32 @@
 
 /* 训练首页、专注记录与本机分享 */
 .training-hero-actions{flex-wrap:wrap}
-#daily{margin:0 0 14px;padding:0 14px 12px;border:1px solid var(--line);border-radius:18px;background:#101c22}
+#daily{margin:0 0 14px;padding:0 14px;border:1px solid var(--line);border-radius:18px;background:#101c22}
 .daily-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #daily button,#navTop,#logMore,#shareClose{font:inherit;cursor:pointer;border:none;color:#c7dfd7;background:transparent;min-height:44px}
 #daily #shareDay,#daily #todayPlan{font-weight:600;text-align:left}
-#daily #shareDay{color:#86f3b1;flex:none}
-#dailyStats{display:grid;width:100%;grid-template-columns:1fr 1.55fr .9fr;text-align:left;gap:12px;padding:10px 0 0}
-#dailyStats span{color:#adbfbe;font-size:.82rem;overflow-wrap:anywhere}
-#dailyStats b{display:block;font-size:1rem;color:#f0fff6}
+#daily #todayPlan{flex:1;line-height:1.4;padding:8px 16px 8px 0;position:relative}
+#daily #todayPlan::after{content:"›";position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--green2)}
+#daily #shareDay{color:#86f3b1;flex:none;padding:4px 0 4px 10px}
+#dailyStats,#dayResults{border-top:1px solid #314038}
+#dayTotals{font-size:.9rem;color:#e5f5ef;line-height:1.4}
+#dailyStats{display:grid;grid-template-columns:1fr 1.55fr .9fr;gap:12px}
+#dailyStats button{color:#adbfbe;font-size:.82rem;overflow-wrap:anywhere;text-align:left;padding:10px 0 12px}
+#dailyStats b{display:block;font-size:1rem;color:#f0fff6;line-height:1.4}
+#daily button:hover,#daily button:hover b{color:var(--green2)}
+#daily button:focus-visible,#shareDialog button:focus-visible{outline:2px solid var(--green2);outline-offset:1px}
+#guideStart{grid-column:1/-1;white-space:normal;color:var(--green2)}
+.quick-adjust + .quick-adjust{margin-top:9px}
+#addLoad{flex:1;min-height:44px;padding:5px 8px;color:var(--green2);font-size:.875rem}
 #shareDialog{width:min(420px,96vw);background:#111d24;color:white;margin:auto;border:1px solid #34444e;border-radius:20px;padding:14px;max-height:96dvh}
 #shareDialog::backdrop{background:#03080cee}
 #shareClose{width:44px}
-#shareInfo{color:#d4e3de;margin:10px 0}
-#scoreCard{display:block;width:auto;max-width:100%;max-height:60dvh;margin:auto;border-radius:12px}
+#shareInfo{color:#d4e3de;margin:10px 0;font-size:.875rem}
+#cardFormats{display:flex;gap:4px;margin:8px 0 12px;padding:4px;background:#0b1318;border-radius:13px}
+#cardFormats button{flex:1;min-height:44px;border:none;background:transparent;color:#bbcdcb;font:inherit;font-size:.9rem;font-weight:650;border-radius:10px;cursor:pointer}
+#cardFormats button[aria-pressed=true]{background:#24483d;color:#a2ffcf}
+#saveCard,#sendCard{min-height:44px}
+#scoreCard{display:block;width:auto;max-width:100%;max-height:clamp(180px,96dvh - 255px,515px);margin:auto;border-radius:12px}
 #navTop{position:sticky;bottom:0;align-self:flex-end;border-radius:50%;background:#26463f;width:44px;font-size:21px;z-index:3}
 #logMore{flex:none;background:#1b302d;color:#a7edca;min-height:32px}
 .log-scroll{scrollbar-color:#629782 #1b2b2e}
@@ -308,5 +321,3 @@
   .demo-box .modal-stage canvas{height:clamp(155px,34dvh,220px)}
 }
 .immersive:has(#restTimer:not([hidden])) #workClock [role=timer]{font-size:1.35rem}
-#daily #todayPlan{line-height:1.4}
-#daily #dailyStats{border-top:1px solid #314038}
