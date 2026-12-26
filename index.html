@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=32">
-  <link rel="stylesheet" href="css/workout-update.css?v=32">
+  <link rel="stylesheet" href="css/style.css?v=34">
+  <link rel="stylesheet" href="css/workout-update.css?v=34">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -40,7 +40,7 @@
       <button class="nav-item" data-page="advisor"><span class="nav-ico">◇</span>训练计划助手</button>
       <button class="nav-item" data-page="diet"><span class="nav-ico">◍</span>饮食方案</button>
       <button class="nav-item" data-page="dorm" id="navDorm"><span class="nav-ico">⌂</span>宿舍补充</button>
-      <button class="nav-item" data-page="knee" id="navKnee"><span class="nav-ico">✚</span>膝盖养护</button>
+      <button class="nav-item" data-page="knee" id="navKnee"><span class="nav-ico">✚</span>膝盖养护 · 可选</button>
       <button class="nav-item" data-page="quiz" id="navQuiz" style="display:none"><span class="nav-ico">✎</span>健身问卷</button>
       <button class="nav-item" data-page="track"><span class="nav-ico">↗</span>数据记录</button>
       <button class="nav-item" data-page="guide"><span class="nav-ico">?</span>使用指南</button>
@@ -59,14 +59,22 @@
     <div class="side-profile" id="sideProfileBox">
       <div class="profile-row"><span>最近体重</span><b><span id="sideWeight">—</span>kg</b></div>
       <div class="profile-row"><span>示例计划</span><b>篮球 · 12 周</b></div>
-      <div class="profile-row"><span>个人计划</span><b>新建档案填问卷</b></div>
+      <div class="profile-row"><span>个人计划</span><b>训练页创建</b></div>
     </div>
+    <button id="navTop" aria-label="侧栏返回顶部" hidden>↑</button>
   </aside>
 
   <!-- ============ 主区域 ============ -->
   <main class="main">
     <div class="ro-banner" id="roBanner" style="display:none"></div>
     <div class="ro-banner" id="syncHint" style="display:none"></div>
+    <aside class="update-banner" id="updateBanner" hidden>
+      <p role="status">发现新版本，已准备好更新。</p>
+      <div class="update-actions">
+        <button class="btn primary" id="updateBannerApply" type="button">现在更新</button>
+        <button class="btn ghost" id="updateLater" type="button">稍后</button>
+      </div>
+    </aside>
     <!-- ===== 页面：本周训练 ===== -->
     <section class="page active" id="page-train">
     <header class="training-hero">
@@ -77,6 +85,7 @@
       </div>
       <div class="training-hero-actions">
         <button class="btn primary" id="btnStartWorkout" hidden></button>
+        <button class="btn ghost" id="btnFocus" hidden type="button">沉浸训练</button>
         <button class="btn ghost" id="btnTrainingProfile" type="button">切换档案</button>
       </div>
       <div class="training-meter" id="trainingMeter" hidden>
@@ -84,6 +93,18 @@
         <span id="sessionProgress"></span>
       </div>
     </header>
+    <section id="daily" aria-label="我的训练概览" hidden>
+      <div class="daily-line"><button type="button" id="todayPlan"></button><button type="button" id="shareDay" hidden>分享成绩</button></div>
+      <button id="dailyStats" type="button">
+        <span>恢复参考<b id="dailyRecovery"></b></span>
+        <span>近 28 天突破<b id="dailyPR"></b></span>
+        <span>连续训练<b id="dailyStreak"></b></span>
+      </button>
+    </section>
+    <div class="example-entry" id="exampleEntry" hidden>
+      <div><strong>篮球示例计划</strong><p id="exampleEntryHint">准备好开始自己的训练了吗？</p></div>
+      <button class="btn primary" id="btnCreatePersonalPlan" type="button">创建我的计划</button>
+    </div>
     <section class="week-card training-week" aria-label="本周安排">
       <div class="week-head">
         <div class="week-title">本周安排 <span class="week-range" id="weekRange"></span></div>
@@ -154,7 +175,7 @@
           <button class="btn ghost" type="button" data-view="side" aria-pressed="false">分解图</button>
         </div>
         <label class="demo-scrub">播放进度<input id="mainScrub" type="range" min="0" max="100" value="0"></label>
-        <div id="mainPhases" class="phase-jumps"></div>
+        <div id="mainPhases" class="phase-jumps"></div><p class="phase-tip" id="mainPhasesTip"></p>
         <div class="player-info">
           <div class="ex-title-row">
             <h2 id="exTitle">—</h2>
@@ -246,7 +267,7 @@
         <h3>后卫专项：为什么这样排</h3>
         <div class="two-col">
           <div><h4>速度与变向</h4><p>侧弓步练额状面蹬地力量，农夫行走练躯干刚性（对抗中不散架），踝弹跳练跟腱刚度——这三样直接决定你的第一步和横移。</p></div>
-          <div><h4>弹跳</h4><p>弹跳 = 力量 × 发力速度。前两阶段先堆力量（深蹲模式、髋铰链、提踵），第三阶段用壶铃摆荡和登阶把力量"翻译"成爆发力。膝盖有旧不适，跳跃从低冲击的踝弹跳起步，全程无痛才进阶。</p></div>
+          <div><h4>弹跳</h4><p>弹跳 = 力量 × 发力速度。前两阶段先堆力量（深蹲模式、髋铰链、提踵），第三阶段用壶铃摆荡和登阶把力量"翻译"成爆发力。有膝伤史请先咨询专业人员，确认是否适合跳跃训练。</p></div>
           <div><h4>对抗</h4><p>上肢推拉 + 核心抗旋转让你在突破和卡位时顶得住人。增肌靠吃够（见饮食方案），不靠把训练拖到两小时。</p></div>
           <div><h4>体能</h4><p>篮球本身就是最好的专项体能课。健身房不额外堆有氧，把恢复留给球场。周二完全休息，睡够 8 小时比多练一次更有用。</p></div>
         </div>
@@ -270,11 +291,11 @@
     <!-- ===== 页面：饮食方案 ===== -->
     <section class="page" id="page-diet">
       <div id="dietMe">
-      <div class="page-head"><h2>示例 · 增肌饮食方案（食堂版）</h2><p>篮球训练日示例 · 自定义档案可按问卷生成个人方案</p></div>
+      <div class="page-head"><h2>示例 · 增肌饮食方案（食堂版）</h2><p>仅作篮球训练日示例，不是个人处方。按蛋白质、碳水每克约 4 kcal、脂肪每克约 9 kcal 粗估，实际食物与份量会影响结果。</p></div>
       <div class="macro-grid">
-        <div class="macro-card"><div class="macro-num">2900–3100</div><div class="macro-label">每日热量 kcal</div><div class="macro-sub">比消耗多约 300，慢增肌少长 fat</div></div>
-        <div class="macro-card"><div class="macro-num">130–145g</div><div class="macro-label">蛋白质 (2g/kg)</div><div class="macro-sub">每餐 30–40g，分 4–5 次吃</div></div>
-        <div class="macro-card"><div class="macro-num">330–380g</div><div class="macro-label">碳水 (5g/kg)</div><div class="macro-sub">米饭面条别省，篮球+力量全靠它</div></div>
+        <div class="macro-card"><div class="macro-num">2515–2865</div><div class="macro-label">每日热量 kcal</div><div class="macro-sub">按三项下限和上限分别相加</div></div>
+        <div class="macro-card"><div class="macro-num">130–145g</div><div class="macro-label">蛋白质</div><div class="macro-sub">每餐 30–40g，分 4–5 次吃</div></div>
+        <div class="macro-card"><div class="macro-num">330–380g</div><div class="macro-label">碳水</div><div class="macro-sub">米饭面条别省，篮球+力量全靠它</div></div>
         <div class="macro-card"><div class="macro-num">75–85g</div><div class="macro-label">脂肪</div><div class="macro-sub">正常炒菜+坚果即可，不必刻意</div></div>
       </div>
       <div class="content-card">
@@ -355,61 +376,52 @@
 
     <!-- ===== 页面：膝盖养护 ===== -->
     <section class="page" id="page-knee">
-      <div class="page-head"><h2>膝盖养护协议</h2><p>如有膝盖不适， 这一页的规则优先级高于任何训练计划</p></div>
-      <details class="content-card extra-time"><summary>分项倒计时与记录</summary><div id="kneeTimers"></div></details>
-      <div class="content-card knee-rules">
-        <h3>疼痛红绿灯（每次训练自查）</h3>
-        <div class="traffic">
-          <div class="t-item green"><b>绿灯 0–2/10</b><p>轻微酸胀，热身后消失 → 正常练。</p></div>
-          <div class="t-item yellow"><b>黄灯 3–4/10</b><p>训练中明显不适但不加重 → 减重量 30%、减幅度，改做等长（靠墙静蹲）。次日晨起无肿胀才算过关。</p></div>
-          <div class="t-item red"><b>红灯 ≥5/10 或肿胀/打软/卡住</b><p>立即停止该动作。反复出现 → 去校医院或运动医学科检查，别硬扛。本计划不能替代诊断。</p></div>
-        </div>
-      </div>
-      <div class="two-col-cards">
-        <div class="content-card">
-          <h3>每周必做（护膝四件套）</h3>
-          <ul class="rules">
-            <li><b>靠墙静蹲</b> 3–5×30–45秒，膝角 60–90°（不痛的角度），每天或隔天做。等长收缩对髌腱疼痛有即时镇痛+长期强化作用。</li>
-            <li><b>提踵</b>（直膝+屈膝各一种）3×12–15：小腿是膝盖的第一道减震器，后卫必练。</li>
-            <li><b>臀中肌激活</b>：弹力带侧走 2×10步/侧，防止落地膝盖内扣。</li>
-            <li><b>罗马尼亚硬拉</b>照常练：强壮的腘绳肌是膝盖的"后侧保险丝"。</li>
-          </ul>
-        </div>
-        <div class="content-card">
-          <h3>跳跃进阶阶梯（无痛才升级）</h3>
-          <ul class="rules">
-            <li>第1级：落地缓冲练习——踮脚轻落，屈髋屈膝"静音落地"，2×8。</li>
-            <li>第2级：踝弹跳 Pogo（膝微屈、幅度小、触地快），2×15–20秒。</li>
-            <li>第3级：低箱登阶发力（15–20cm），3×6/侧。</li>
-            <li>第4级：连续低幅纵跳 / 跳箱（第9周后且前三级全程无痛）。</li>
-            <li>每级至少稳定 1–2 周、训练中和次日都无痛才升级；退级不丢人。</li>
-            <li>落地口诀：<b>前脚掌先着地 → 脚跟轻落 → 髋膝踝一起弯 → 膝盖对准第二脚趾</b>。膝盖内扣=立刻减量。</li>
-          </ul>
-        </div>
-      </div>
+      <div class="page-head"><h2>篮球示例 · 可选膝部练习</h2><p>供无不适且适合这些动作的人了解篮球体能训练。无需每天完成，也不能据此判断伤情。</p></div>
       <div class="content-card">
-        <h3>日常注意</h3>
-        <p class="note">打球前做 8–10 分钟动态热身（慢跑→高抬腿→侧滑步→渐进加速），冷启动直接全场对抗是膝盖最大杀手。深蹲/箭步蹲的幅度以"无痛范围"为准，随力量增长自然会加深。如出现关节肿胀、交锁（卡住伸不直）、明显打软腿，先就医再训练。</p>
+        <h3>先看身体信号</h3>
+        <p class="safety">出现疼痛立即停止相关动作。无法承重或活动、明显肿胀或变形、卡住或打软腿、发热伴膝部红热，请尽快就医。</p>
+        <p>不要仅凭疼痛分数决定继续、减重或换动作。已有伤病或疼痛反复时，恢复训练前请咨询医生或物理治疗师。本页不能替代诊断或康复处方。</p>
       </div>
+      <details class="content-card extra-time"><summary>可选练习 · 分项计时与记录</summary>
+        <p class="safety">练习中疼痛请停止计时和训练，勿强行完成。</p><div id="kneeTimers"></div>
+      </details>
+      <details class="content-card"><summary>篮球体能示例 · 动作选择与落地</summary>
+        <p>力量练习示例有靠墙静蹲、提踵、弹力带侧走和罗马尼亚硬拉。请按自己的能力选择。</p>
+        <p>跳跃练习可以从落地缓冲开始，关注屈髋屈膝和稳定落地。踝弹跳、登阶和纵跳是不同难度的选择，请由教练评估是否适合进阶。</p>
+      </details>
     </section>
 
     <!-- ===== 页面：健身问卷（自定义档案） ===== -->
     <section class="page" id="page-quiz">
-      <div class="page-head"><h2>健身问卷</h2><p>填完自动生成专属训练计划、饮食方案与12周目标 · 之后可随时修改重新生成（训练记录会保留）</p></div>
+      <div class="page-head"><h2>健身问卷</h2><p>填写基本情况后生成你的训练和饮食计划，之后可随时修改，训练记录会保留。</p><p id="quizSource"></p></div>
+      <form id="quizForm" novalidate>
 
       <div class="content-card">
         <h3>基本信息</h3>
-        <div class="form-row">
-          <label for="qName">称呼</label><input type="text" id="qName" placeholder="你的称呼" style="width:120px">
-          <label>性别</label><select id="qSex"><option value="m">男</option><option value="f">女</option></select>
-          <label>年龄</label><input type="number" id="qAge" min="14" max="70" style="width:70px">
-          <label for="qHeight">身高cm</label><input type="number" id="qHeight" min="140" max="220" style="width:80px">
-          <label for="qWeight">体重kg</label><input type="number" id="qWeight" step="0.5" min="40" max="150" style="width:80px">
+        <div class="qfields">
+          <label class="qfield" for="qName">称呼（选填）<input type="text" id="qName" placeholder="你的称呼"></label>
+          <label class="qfield" for="qSex">性别 · 必填<select id="qSex" required><option value="">请选择</option><option value="m">男</option><option value="f">女</option></select></label>
+          <label class="qfield" for="qAge">年龄（岁）· 必填<input type="number" id="qAge" min="14" max="70" placeholder="14–70" required></label>
+          <label class="qfield" for="qHeight">身高（cm）· 必填<input type="number" id="qHeight" min="140" max="220" step="any" placeholder="140–220" required></label>
+          <label class="qfield" for="qWeight">体重（kg）· 必填<input type="number" id="qWeight" step="any" min="40" max="150" placeholder="40–150" required></label>
         </div>
       </div>
 
       <div class="content-card">
-        <h3>① 目标与优先级</h3>
+        <h3>训练目标与经验</h3>
+        <div class="qfields">
+          <label class="qfield" for="qPrimary">第一目标 · 必填
+            <select id="qPrimary" required>
+              <option value="">请选择</option><option value="hypertrophy">增肌</option><option value="strength">力量</option>
+              <option value="fatloss">减脂</option><option value="shape">塑形</option><option value="sport">运动表现</option>
+            </select>
+          </label>
+          <label class="qfield" for="qYears">训练年限 · 必填
+            <select id="qYears" required><option value="">请选择</option><option value="<1">未训练过 / 不到1年</option><option value="1-3">1–3年</option><option value="3-5">3–5年</option><option value="5+">5年以上</option></select>
+          </label>
+        </div>
+        <details class="qoptional">
+          <summary>其他目标（选填）</summary>
         <div class="qchips" data-group="goals">
           <label class="qchip"><input type="checkbox" value="hypertrophy"><span>增肌</span></label>
           <label class="qchip"><input type="checkbox" value="strength"><span>力量</span></label>
@@ -417,38 +429,33 @@
           <label class="qchip"><input type="checkbox" value="shape"><span>塑形</span></label>
           <label class="qchip"><input type="checkbox" value="sport"><span>运动表现</span></label>
         </div>
-        <div class="form-row"><label>第一优先目标（决定计划风格）</label>
-          <select id="qPrimary">
-            <option value="hypertrophy">增肌</option><option value="strength">力量</option>
-            <option value="fatloss">减脂</option><option value="shape">塑形</option><option value="sport">运动表现</option>
-          </select>
-        </div>
+        </details>
+        <details class="qoptional">
+          <summary>当前力量水平（选填）</summary>
+          <p class="note">主项最好成绩（1RM），不知道可留空，系统会按体重和年限估算，并在计划中标注。</p>
+          <div class="qfields">
+            <label class="qfield" for="qSquat">深蹲（kg）<input type="number" id="qSquat" min="0" step="any" placeholder="未测"></label>
+            <label class="qfield" for="qBench">卧推（kg）<input type="number" id="qBench" min="0" step="any" placeholder="未测"></label>
+            <label class="qfield" for="qDeadlift">硬拉（kg）<input type="number" id="qDeadlift" min="0" step="any" placeholder="未测"></label>
+            <label class="qfield" for="qOhp">推举（kg）<input type="number" id="qOhp" min="0" step="any" placeholder="未测"></label>
+            <label class="qfield" for="qPullups">引体最多（个）<input type="number" id="qPullups" min="0" placeholder="未测"></label>
+          </div>
+        </details>
       </div>
 
       <div class="content-card">
-        <h3>② 经验与当前力量水平</h3>
-        <div class="form-row"><label>系统训练年限</label>
-          <select id="qYears"><option value="<1">不到1年</option><option value="1-3">1–3年</option><option value="3-5">3–5年</option><option value="5+">5年以上</option></select>
+        <h3>训练时间</h3>
+        <div class="qfields">
+          <label class="qfield" for="qDays">每周力量训练 · 必填
+            <select id="qDays" required><option value="">请选择</option><option value="2">2天</option><option value="3">3天</option><option value="4">4天</option><option value="5">5天</option><option value="6">6天</option></select>
+          </label>
+          <label class="qfield" for="qMinutes">每次时长 · 必填
+            <select id="qMinutes" required><option value="">请选择</option><option value="45">45分钟</option><option value="60">60分钟</option><option value="75">75分钟</option><option value="90">90分钟+</option></select>
+          </label>
         </div>
-        <p class="note">主项最好成绩（1RM，可估算；<b>填0 = 不知道</b>，系统会按体重和年限估算并标注）：</p>
-        <div class="form-row">
-          <label>深蹲</label><input type="number" id="qSquat" min="0" step="2.5" placeholder="kg">
-          <label>卧推</label><input type="number" id="qBench" min="0" step="2.5" placeholder="kg">
-          <label>硬拉</label><input type="number" id="qDeadlift" min="0" step="2.5" placeholder="kg">
-          <label>推举</label><input type="number" id="qOhp" min="0" step="2.5" placeholder="kg">
-          <label>引体最多</label><input type="number" id="qPullups" min="0" placeholder="个">
-        </div>
-      </div>
-
-      <div class="content-card">
-        <h3>③ 时间与频率习惯</h3>
-        <div class="form-row">
-          <label>每周力量训练</label>
-          <select id="qDays"><option value="2">2天</option><option value="3">3天</option><option value="4">4天</option><option value="5">5天</option><option value="6">6天</option></select>
-          <label>每次时长</label>
-          <select id="qMinutes"><option value="45">45分钟</option><option value="60">60分钟</option><option value="75">75分钟</option><option value="90">90分钟+</option></select>
-        </div>
-        <p class="note">禁排日（课业重/伤病等，可多选）——这些天<b>绝不排力量课</b>，可用天数不足时系统宁可减少课次也不塞进禁排日：</p>
+        <details class="qoptional">
+          <summary>不能训练的日期（选填）</summary>
+        <p class="note">这些天不安排力量课，时间不足时会减少课次。</p>
         <div class="qchips" data-group="blocked">
           <label class="qchip"><input type="checkbox" value="1"><span>周一</span></label>
           <label class="qchip"><input type="checkbox" value="2"><span>周二</span></label>
@@ -458,18 +465,21 @@
           <label class="qchip"><input type="checkbox" value="6"><span>周六</span></label>
           <label class="qchip"><input type="checkbox" value="0"><span>周日</span></label>
         </div>
+        </details>
       </div>
 
       <div class="content-card">
-        <h3>④ 器械与场地</h3>
-        <div class="form-row"><label>主要训练条件</label>
-          <select id="qGym">
-            <option value="full">完整健身房（杠铃+深蹲架+器械）</option>
-            <option value="basic">基础健身房（哑铃+固定器械为主）</option>
-            <option value="home">家庭训练（哑铃/自重/弹力带）</option>
+        <h3>器械与场地</h3>
+        <label class="qfield" for="qGym">主要训练条件 · 必填
+          <select id="qGym" required>
+            <option value="">请选择</option>
+            <option value="full">完整健身房</option>
+            <option value="basic">基础健身房（哑铃、器械）</option>
+            <option value="home">家庭训练（哑铃、自重、弹力带）</option>
           </select>
-        </div>
-        <p class="note">家里/宿舍有什么（可多选）：</p>
+        </label>
+        <details class="qoptional">
+          <summary>家里 / 宿舍有什么器械（选填）</summary>
         <div class="qchips" data-group="homeEquip">
           <label class="qchip"><input type="checkbox" value="dumbbell"><span>哑铃</span></label>
           <label class="qchip"><input type="checkbox" value="band"><span>弹力带</span></label>
@@ -477,27 +487,32 @@
           <label class="qchip"><input type="checkbox" value="kettlebell"><span>壶铃</span></label>
           <label class="qchip"><input type="checkbox" value="roller"><span>泡沫轴</span></label>
         </div>
+        </details>
       </div>
 
       <div class="content-card">
-        <h3>⑤ 伤病与身体限制</h3>
-        <div class="qchips" data-group="inj">
+        <h3 id="qInjLabel">伤病与身体限制 · 必填</h3>
+        <div class="qchips" data-group="inj" role="group" aria-labelledby="qInjLabel">
           <label class="qchip"><input type="checkbox" value="none"><span>无伤病</span></label>
           <label class="qchip"><input type="checkbox" value="knee"><span>膝盖</span></label>
           <label class="qchip"><input type="checkbox" value="shoulder"><span>肩部</span></label>
           <label class="qchip"><input type="checkbox" value="back"><span>腰背</span></label>
           <label class="qchip"><input type="checkbox" value="elbow"><span>肘/腕</span></label>
         </div>
-        <div class="form-row"><label>补充说明</label><input type="text" id="qInjNote" placeholder="如：右膝髌腱炎史、左肩撞击综合征…" style="flex:1;min-width:220px"></div>
-        <p class="note">有伤病时相关动作会自动替换为友好版本，并在每日提示中加入保护规则。<b>疼痛持续请先就医，计划不能替代诊断。</b></p>
+        <p class="qerror" id="qInjError" hidden role="alert"></p>
+        <label class="qfield" for="qInjNote">补充说明（选填）<input type="text" id="qInjNote" placeholder="如：膝盖不适、肩部伤病史"></label>
+        <p class="note">按伤病情况调整相关动作。<b>疼痛持续请先就医，计划不能替代诊断。</b></p>
       </div>
 
       <div class="content-card">
-        <h3>⑥ 饮食与恢复</h3>
-        <div class="form-row">
-          <label>吃饭条件</label>
-          <select id="qEat"><option value="canteen">食堂为主</option><option value="takeout">外卖为主</option><option value="cook">自己做饭</option><option value="mix">混合</option></select>
-          <label>每晚睡眠</label><input type="number" id="qSleep" min="4" max="12" step="0.5" style="width:70px"><span class="dim">小时</span>
+        <h3>饮食与恢复（选填）</h3>
+        <details class="qoptional">
+          <summary>饮食、睡眠与补剂</summary>
+        <div class="qfields">
+          <label class="qfield" for="qEat">吃饭条件
+            <select id="qEat"><option value="canteen">食堂为主</option><option value="takeout">外卖为主</option><option value="cook">自己做饭</option><option value="mix">混合 / 通用建议</option></select>
+          </label>
+          <label class="qfield" for="qSleep">每晚睡眠（小时）<input type="number" id="qSleep" min="4" max="12" step="any" placeholder="未填写"></label>
         </div>
         <p class="note">在用/打算用的补剂（可多选）：</p>
         <div class="qchips" data-group="supp">
@@ -505,17 +520,22 @@
           <label class="qchip"><input type="checkbox" value="creatine"><span>肌酸</span></label>
           <label class="qchip"><input type="checkbox" value="none"><span>都不用</span></label>
         </div>
+        </details>
       </div>
 
       <div class="content-card">
-        <h3>⑦ 其他运动习惯</h3>
-        <div class="form-row">
-          <label>运动项目</label>
-          <select id="qSport"><option value="none">无</option><option value="basketball">篮球</option><option value="football">足球</option><option value="running">跑步</option><option value="cycling">骑行</option><option value="other">其他</option></select>
-          <label>强度</label>
-          <select id="qSportLevel"><option value="casual">休闲</option><option value="regular">规律训练</option><option value="team">校队/院队/比赛</option></select>
+        <h3>其他运动习惯（选填）</h3>
+        <details class="qoptional">
+          <summary>项目、强度与专项日</summary>
+        <div class="qfields">
+          <label class="qfield" for="qSport">运动项目
+            <select id="qSport"><option value="none">无</option><option value="basketball">篮球</option><option value="football">足球</option><option value="running">跑步</option><option value="cycling">骑行</option><option value="other">其他</option></select>
+          </label>
+          <label class="qfield" for="qSportLevel">强度
+            <select id="qSportLevel"><option value="casual">休闲</option><option value="regular">规律训练</option><option value="team">校队/院队/比赛</option></select>
+          </label>
         </div>
-        <p class="note">固定在周几（可多选，这些天不排力量课）：</p>
+        <p class="note"><span id="sportHint">固定在周几（可多选，这些天不排力量课）</span></p>
         <div class="qchips" data-group="sportDays">
           <label class="qchip"><input type="checkbox" value="1"><span>周一</span></label>
           <label class="qchip"><input type="checkbox" value="2"><span>周二</span></label>
@@ -525,12 +545,16 @@
           <label class="qchip"><input type="checkbox" value="6"><span>周六</span></label>
           <label class="qchip"><input type="checkbox" value="0"><span>周日</span></label>
         </div>
+        </details>
       </div>
 
-      <div class="session-foot" style="margin-bottom:30px">
-        <button class="btn primary" id="btnSaveQuiz">✓ 生成我的专属计划</button>
-        <span class="flex-hint">生成后可在「训练计划」页查看，随时回来修改重新生成</span>
+      <div class="quiz-submit">
+        <p id="quizSaveError" class="qerror" role="alert" hidden></p>
+        <button class="btn primary" id="btnSaveQuiz" type="submit">生成我的专属计划</button>
+        <button class="btn ghost" id="btnDiscardQuiz" type="button" hidden>放弃未提交修改</button>
+        <p class="flex-hint">生成后可在「训练计划」页查看。</p>
       </div>
+      </form>
     </section>
 
     <!-- ===== 页面：数据记录 ===== -->
@@ -682,6 +706,7 @@
       <div class="content-card">
         <h3>1RM 自动校准 <span class="coach-sub">AUTO-CALIBRATION · 来自逐组记录</span></h3>
         <p class="note" style="margin-top:0">每次记录后，用顶组重量×次数×RPE 反推 1RM（Epley + RPE 余量修正），再做指数平滑，避免单次波动把计划带偏。<b>手动指定的重量永远优先</b>；锁定后不再自动改动。</p>
+        <p class="note">1RM 是一次能完成的最大重量估值。RPE 表示用力程度，例如 8 分约能再做 2 次。Epley 是用重量和次数估算的公式，无需实测极限。手动输入范围 2.5–1000 kg，步长 2.5 kg，设定后仅锁定该动作，解锁可恢复自动校准。</p>
         <div id="rmList"></div>
       </div>
       <div class="content-card">
@@ -701,12 +726,22 @@
     <!-- ===== 页面：使用指南 ===== -->
     <section class="page" id="page-guide">
       <div class="page-head"><h2>使用指南</h2><p>3 分钟上手 · 练前看计划，练后做记录，建议自动来</p></div>
+      <section class="content-card app-update" id="appUpdate" tabindex="-1" aria-labelledby="appUpdateTitle">
+        <h3 id="appUpdateTitle">应用更新</h3>
+        <p class="note" id="appVersion"></p>
+        <p class="note" id="updateStatus" role="status">正在检查更新…</p>
+        <div class="update-actions">
+          <button class="btn ghost" id="checkUpdate" type="button">检查更新</button>
+          <button class="btn primary" id="updateApply" type="button" hidden>现在更新</button>
+        </div>
+      </section>
       <div class="content-card">
         <h3>快速上手三步</h3>
         <ol class="rules">
-          <li><b>填问卷 / 看计划</b>：自定义档案先在「健身问卷」填 7 个方面，自动生成专属分化、重量、饮食和 12 周目标；「训练计划」页可看全貌。</li>
+          <li>切换档案可点训练页顶部的当前档案名，或在侧栏下拉框和手机「更多」里选择。首次联网打开并完成缓存后可离线训练。本机版请定期导出，云版登录后联网才能同步。</li>
+          <li><b>填问卷 / 看计划</b>：示例训练页点击「创建我的计划」，确认身体情况和训练安排，自动生成专属分化、重量、饮食和 12 周目标；「训练计划」页可看全貌。</li>
           <li><b>跟着周历练</b>：「本周训练」页顶部是周历，绿色是力量日。点当天看动作示范、处方、热身阶梯和器械清单；时间不固定就用训练清单标题旁的「⇄ 换日/改期」取消/换日。</li>
-          <li><b>练后记录</b>：每个动作点「记录」，逐组填重量×次数×RPE。教练建议卡会据此自动给出加重/减量/换动作，一键采纳。</li>
+          <li><b>边练边记录</b>：点「开始训练」或动作旁的「记组」，逐组填重量、次数和 RPE。教练建议卡会据此自动给出加重/减量/换动作，一键采纳。</li>
         </ol>
         <div class="session-foot"><button class="btn primary" id="btnReplayGuide">▶ 重看新手引导</button></div>
       </div>
@@ -716,9 +751,9 @@
           <ul class="rules">
             <li>进健身房前看一眼<b>今日器械清单</b>，照着找器械。</li>
             <li>主项先做<b>热身阶梯</b>（空杆→50%→70%→85%），再上工作重量。</li>
-            <li>组间休息用播放器下方的<b>⏱计时器</b>，到点蜂鸣提醒。</li>
-            <li>每个动作做完点「记录」逐组录入；全部做完点「✓标记今日完成」。</li>
-            <li>关节疼痛≥3/10 立即减幅度/减重，记录时勾「不适」，系统会给保护建议。</li>
+            <li>保存一组即开始组间休息，也可点训练清单的<b>「休息计时」</b>。</li>
+            <li>每组训练后点「记组」录入；全部做完点「标记本次完成」。</li>
+            <li>关节疼痛请停止相关动作并咨询专业人员，记录时勾「不适」，系统会给保护建议。</li>
           </ul>
         </div>
         <div class="content-card">
@@ -736,7 +771,7 @@
         <h3>常见问题</h3>
         <ul class="rules">
           <li><b>重量怎么定？</b>主项按 1RM 百分比自动算，实际以 RPE 为准：目标次数做完还能再做 2 次就对了。</li>
-          <li><b>建议重量和实际不符？</b>点「记录」→ 手动调整下次重量/组数/次数，留空则跟随计划。</li>
+          <li><b>建议重量和实际不符？</b>点「记组」→「组记录与调整」，手动调整下次重量/组数/次数，留空则跟随计划。</li>
           <li><b>院队/专项日冲突？</b>点训练清单标题旁的「⇄ 换日/改期」把力量课挪开；两次下肢课间隔&lt;48小时会自动警告。</li>
           <li><b>计划不合适？</b>回「健身问卷」修改重新生成，训练记录会保留。</li>
           <li><b>膝盖/肩/腰不适？</b>问卷里勾选伤病，相关动作自动替换为友好版本；持续疼痛先就医。</li>
@@ -756,12 +791,12 @@
         <label id="advisorOptIn" class="note" hidden><input type="checkbox" id="advisorConsent" autocomplete="off">
           允许联网 AI 将最近 9 条对话、所选周课表和动作目录发送给站点配置的模型服务。请勿输入个人身份或医疗信息。</label>
         <div id="advisorMessages" class="advisor-messages" role="log" aria-live="polite"></div>
+        <div id="advisorProposal" hidden></div>
         <form id="advisorForm">
           <label for="advisorInput">这次需要调整什么？</label>
           <textarea id="advisorInput" required maxlength="1600" rows="3" placeholder="例如：这周五没约到健身房，我只能在宿舍练 25 分钟。"></textarea>
           <button class="btn primary" id="advisorSend" type="submit">生成建议</button>
         </form>
-        <div id="advisorProposal" hidden></div>
         <details id="advisorActive" class="advisor-active" hidden>
           <summary>已应用的计划调整</summary>
           <div id="advisorActiveList"></div>
@@ -893,11 +928,19 @@
   </main>
 </div>
 
+<dialog id="shareDialog" aria-labelledby="shareTitle">
+  <div class="daily-line"><h2 id="shareTitle">训练成绩卡</h2><button id="shareClose" type="button" aria-label="关闭预览">✕</button></div>
+  <canvas id="scoreCard" width="1080" height="1440" role="img"></canvas>
+  <p id="shareInfo" role="status">仅在本机生成。图片包含当天组数、动作数和组数分布。</p>
+  <div class="daily-line"><button class="btn primary" id="saveCard" type="button">保存图片</button>
+    <button class="btn ghost" id="sendCard" type="button" hidden>系统分享</button></div>
+</dialog>
+
 <!-- 动作库示范弹窗 -->
 <div class="modal" id="libModal">
   <div class="modal-box demo-box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <div class="player-top">
-      <div class="player-badge" id="mBadge">动作示范</div>
+      <div><h2 id="mTitle"></h2><p id="mBadge"></p></div>
       <div class="player-btns">
         <button class="icon-btn" id="mSpeed" type="button" aria-label="切换播放速度">1×</button>
         <button class="icon-btn glow-on" id="mGlow" type="button" aria-label="切换发力肌群提示">✦</button>
@@ -913,7 +956,7 @@
     </div>
     <div class="stage-wrap modal-stage"><div class="st-grid"></div><div class="st-floor"></div><div class="st-halo"></div><canvas id="mStage"></canvas></div>
     <label class="demo-scrub" for="mScrub">播放进度<input id="mScrub" type="range" min="0" max="100" value="0"></label>
-    <div id="modalPhases" class="phase-jumps"></div>
+    <div id="modalPhases" class="phase-jumps"></div><p class="phase-tip" id="modalPhasesTip"></p>
     <div class="demo-steps">
       <button class="btn ghost" id="mPrevious" type="button">上一个</button>
       <button class="btn ghost" id="mEquipment" type="button" hidden>器械怎么调</button>
@@ -921,7 +964,7 @@
     </div>
     <div class="equipment-steps" id="mEquipmentGuide" hidden></div>
     <div class="player-info">
-      <div class="ex-title-row"><h2 id="mTitle"></h2><div class="ex-en" id="mEn"></div></div>
+      <div class="ex-title-row"><div class="ex-en" id="mEn"></div></div>
       <div class="ex-chips" id="mChips"></div>
       <div class="ex-muscles" id="mMuscles"></div>
       <ul class="ex-cues" id="mCues"></ul>
@@ -976,7 +1019,8 @@
       <button class="btn ghost" id="logShowDemo" type="button" aria-label="看动作示范">示范</button>
       <button class="icon-btn" id="logClose" type="button" aria-label="关闭训练记录">✕</button>
     </header>
-    <div class="log-scroll" id="logScroll">
+    <p id="focusNext" hidden></p>
+    <div class="log-scroll" id="logScroll" tabindex="0" aria-label="训练记录字段">
     <p id="logTarget"></p>
     <div id="logQuickPanel">
       <div class="quick-set-head">
@@ -1039,6 +1083,7 @@
     <div id="logSets"></div>
     <div class="form-row" style="margin-top:10px">
       <label class="pain-label"><input type="checkbox" id="logPain"> 本次有不适/疼痛（触发保护建议）</label>
+      <p class="safety">疼痛请停止相关动作。明显肿胀、关节卡住或无法承重时请尽快就医。</p>
     </div>
     <div class="form-row pain-at-row" id="painAtRow" style="display:none">
       <label>疼痛部位</label>
@@ -1063,6 +1108,7 @@
     </div>
     </div>
     </div>
+    <button type="button" id="logMore" hidden>向下查看更多 ↓</button>
     <footer class="log-dock">
       <div id="quickFeedback">
         <p class="quick-saved" id="logQuickStatus" role="status"></p>
@@ -1110,13 +1156,13 @@
 </div>
 
 <!-- 新手引导浮层 -->
-<div class="modal" id="guideModal">
+<div class="modal" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideHeading">
   <div class="modal-box log-box guide-box">
     <div class="guide-step" id="guideStep"></div>
     <div class="guide-dots" id="guideDots"></div>
-    <div class="session-foot">
-      <button class="btn ghost" id="guideSkip">跳过</button>
+    <div class="session-foot guide-actions">
       <button class="btn primary" id="guideNext">下一步 →</button>
+      <button class="btn ghost" id="guideSkip">跳过</button>
     </div>
   </div>
 </div>
@@ -1135,20 +1181,22 @@
   <div class="bn-sheet-profile"><label>当前档案</label><select id="bnProfileSel"></select></div>
   <button type="button" class="btn ghost" id="bnNewProfile">＋ 新建档案并填写问卷</button>
   <div class="bn-sheet-grid" id="bnSheetGrid"></div>
+  <button class="btn ghost" id="bnAppUpdate" type="button">应用更新 <span id="moreAppVersion"></span></button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=32"></script>
-<script src="js/motion.js?v=32"></script>
-<script src="js/exercises.js?v=32"></script>
-<script src="js/plan.js?v=32"></script>
-<script src="js/coach.js?v=32"></script>
-<script src="js/sync.js?v=32"></script>
-<script src="js/training-tools.js?v=32"></script>
-<script src="js/account.js?v=32"></script>
-<script src="js/plan-advisor.js?v=32"></script>
-<script src="js/equipment.js?v=32"></script>
-<script src="js/backup.js?v=32"></script>
-<script src="js/app.js?v=32"></script>
+<script src="js/figure.js?v=34"></script>
+<script src="js/motion.js?v=34"></script>
+<script src="js/exercises.js?v=34"></script>
+<script src="js/plan.js?v=34"></script>
+<script src="js/coach.js?v=34"></script>
+<script src="js/sync.js?v=34"></script>
+<script src="js/training-tools.js?v=34"></script>
+<script src="js/account.js?v=34"></script>
+<script src="js/plan-advisor.js?v=34"></script>
+<script src="js/equipment.js?v=34"></script>
+<script src="js/backup.js?v=34"></script>
+<script src="js/experience.js?v=34"></script>
+<script src="js/app.js?v=34"></script>
 </body>
 </html>

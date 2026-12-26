@@ -22,7 +22,7 @@ async function main() {
   const errors = [];
   try {
     console.log('Browser', browser.version());
-    async function open(width, height, touch = false) {
+    async function open(width, height, touch = false, skipGuide = true) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
       const page = await context.newPage();
       page.setDefaultTimeout(7000);
@@ -31,10 +31,22 @@ async function main() {
         if (m.type() === 'error' && m.text().includes('Content Security Policy')) errors.push(m.text());
       });
       await page.goto(origin);
-      if (await page.isVisible('#guideSkip')) await page.click('#guideSkip');
+      if (skipGuide && await page.isVisible('#guideSkip')) await page.click('#guideSkip');
       await page.waitForFunction(() => navigator.serviceWorker.controller);
       await page.waitForSelector('#weekStrip > *');
       return page;
+    }
+    async function fillPlan(page) {
+      await page.selectOption('#qSex', 'f');
+      await page.fill('#qAge', '24');
+      await page.fill('#qHeight', '166');
+      await page.fill('#qWeight', '62.3');
+      await page.selectOption('#qPrimary', 'strength');
+      await page.selectOption('#qYears', '<1');
+      await page.selectOption('#qDays', '3');
+      await page.selectOption('#qMinutes', '45');
+      await page.selectOption('#qGym', 'full');
+      await page.locator('.qchips[data-group=inj] label').first().click();
     }
     // Route the entire project subpath to the test server. No external network.
     const pages = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1440, height: 960 } });
@@ -59,6 +71,251 @@ async function main() {
     assert.deepEqual(unexpected, []);
     await pages.close();
     console.log('PASS GitHub Pages project path, local backup and no API probes');
+
+    const gym = await open(1024, 576);
+    await gym.locator('#weekStrip > *').first().click();
+    await gym.click('#btnStartWorkout');
+    await gym.click('#logHistory summary');
+    await gym.waitForSelector('#logMore');
+    const initial = await gym.locator('#logQuickSave').boundingBox();
+    await gym.click('#logMore');
+    assert.ok(await gym.locator('#logScroll').evaluate(box => box.scrollTop > 0));
+    assert.equal((await gym.locator('#logQuickSave').boundingBox()).y, initial.y);
+    await gym.click('#logShowDemo');
+    const name = await gym.textContent('#mTitle');
+    assert.equal(name, await gym.textContent('#logTitle'));
+    assert.ok(await gym.textContent('#mBadge'));
+    await gym.locator('.demo-box').evaluate(box => { box.scrollTop = box.scrollHeight; });
+    assert.ok((await gym.locator('#mTitle').boundingBox()).y >= 0);
+    await gym.click('#mNext');
+    assert.notEqual(await gym.textContent('#mTitle'), name);
+    assert.ok(await gym.textContent('#modalPhasesTip'));
+    await gym.click('#mClose');
+    await gym.click('#logClose');
+    await gym.locator('.sidebar').evaluate(box => { box.scrollTop = box.scrollHeight; });
+    await gym.waitForSelector('#navTop');
+    await gym.press('#navTop', 'Home');
+    assert.equal(await gym.locator('.sidebar').evaluate(box => box.scrollTop), 0);
+    await gym.click('.sidebar [data-page="diet"]');
+    const macros = await gym.locator('#dietMe .macro-num').allTextContents();
+    const ranges = macros.slice(0,4).map(value => value.match(/\d+/g).map(Number));
+    for (const i of [0,1]) assert.equal(ranges[0][i], (ranges[1][i]+ranges[2][i])*4 + ranges[3][i]*9);
+    await gym.click('.sidebar [data-page="knee"]');
+    assert.doesNotMatch(await gym.textContent('#page-knee'), /正常练|减重量|必做/);
+    assert.match(await gym.textContent('#page-knee'), /无法承重.*就医/);
+    await gym.click('.sidebar [data-page="advisor"]');
+    await gym.selectOption('#advisorScope', 'long');
+    await gym.fill('#advisorInput', '周五只能在宿舍练25分钟');
+    await gym.click('#advisorSend');
+    await gym.waitForSelector('#advisorProposal:not([hidden])');
+    for (const id of ['advisorMessages','advisorProposal']) assert.match(await gym.textContent('#'+id), /宿舍.*约 \d+ 分钟/);
+    await gym.context().close();
+    console.log('PASS short viewport log dock, sticky demo name, sidebar Home and local advisor estimate');
+
+    const focus = await open(390, 844, true);
+    await focus.locator('#weekStrip > *').first().tap();
+    await focus.context().setOffline(true);
+    await focus.tap('#btnFocus');
+    assert.ok(await focus.isVisible('.immersive #focusNext'));
+    assert.match(await focus.textContent('#logTarget'), /0 kg/);
+    const first = await focus.textContent('#logTitle');
+    const planned = Number((await focus.textContent('#logSetProgress')).match(/\/ (\d+)/)[1]);
+    for (let n=0; n<planned; n++) {
+      if (n) await focus.waitForTimeout(470);
+      await focus.tap('#logQuickSave');
+      if (n+1<planned) await focus.tap('#btnTimer');
+    }
+    assert.match(await focus.textContent('#focusNext'), /休息结束自动/);
+    await focus.tap('#logUndoSet');
+    assert.ok(await focus.isHidden('#restTimer'));
+    assert.equal(await focus.textContent('#logTitle'), first);
+    await focus.waitForTimeout(470);
+    await focus.tap('#logQuickSave');
+    // 只拨动该临时页面的时钟，触发与后台返回相同的到期逻辑。
+    await focus.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 3600000;
+      document.dispatchEvent(new Event('visibilitychange'));
+      Date.now = now;
+    });
+    assert.notEqual(await focus.textContent('#logTitle'), first);
+    await focus.tap('#logClose');
+    await focus.tap('#shareDay');
+    assert.deepEqual(await focus.locator('#scoreCard').evaluate(canvas => [canvas.width,canvas.height]), [1080,1440]);
+    const card = focus.waitForEvent('download');
+    await focus.tap('#saveCard');
+    assert.equal((await card).suggestedFilename(), 'Fit-Studio.png');
+    await focus.tap('#shareClose');
+    await focus.context().close();
+    console.log('PASS offline immersive set, undo, rest transition and local 3:4 PNG download');
+
+    const personal = await open(390, 844, true, false);
+    assert.equal(await personal.textContent('#guideNext'), '创建我的计划');
+    assert.equal(await personal.textContent('#guideSkip'), '先看篮球示例');
+    const exampleBefore = await personal.evaluate(() => localStorage.getItem('fitstudio_v1') || localStorage.getItem('fitstudio_v1:bak'));
+    await personal.click('#guideNext');
+    await personal.waitForSelector('#page-quiz.active');
+    assert.equal(await personal.inputValue('#profileSel'), 'friend');
+    assert.equal(await personal.locator('#profileSel option').count(), 2);
+    for (const field of ['qSex', 'qAge', 'qHeight', 'qWeight', 'qYears', 'qPullups', 'qSleep']) {
+      assert.equal(await personal.inputValue('#' + field), '');
+    }
+    for (const width of [320, 390]) {
+      await personal.setViewportSize({ width, height: 844 });
+      assert.ok(await personal.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(await personal.locator('#quizForm .qfield :is(input,select)').evaluateAll(fields =>
+        fields.filter(field => field.offsetWidth).flatMap(field => {
+          const box = field.getBoundingClientRect(), label = field.parentElement.getBoundingClientRect();
+          return box.width <= label.width + 1 && box.height >= 43.5 && box.left >= 0 && box.right <= innerWidth + 1 ?
+            [] : [{ id: field.id, width: box.width, label: label.width, height: box.height, right: box.right, viewport: innerWidth }];
+        })), []);
+      assert.ok((await personal.locator('#btnSaveQuiz').boundingBox()).height >= 44);
+    }
+    await personal.click('#btnSaveQuiz');
+    assert.equal(await personal.locator(':focus').getAttribute('id'), 'qSex');
+    assert.ok(await personal.isVisible('#qAgeError') && await personal.isVisible('#qInjError'));
+    assert.equal(await personal.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_data_friend'))?.planData ?? null), null);
+    assert.match(await personal.textContent('#quizSource'), /默认/);
+    assert.ok(await personal.isDisabled('#qSportLevel'));
+    await personal.getByText('项目、强度与专项日').click();
+    await personal.selectOption('#qSport', 'running');
+    assert.ok(await personal.isEnabled('#qSportLevel'));
+    await personal.selectOption('#qSport', 'none');
+    assert.ok(await personal.isHidden('[data-group="sportDays"]'));
+    await fillPlan(personal);
+    await personal.fill('#qAge', '17.5');
+    await personal.click('#btnSaveQuiz');
+    assert.equal(await personal.locator(':focus').getAttribute('id'), 'qAge');
+    assert.match(await personal.textContent('#qAgeError'), /整数/);
+    await personal.fill('#qAge', '24');
+    await personal.fill('#qName', '我的训练');
+    await personal.getByText('当前力量水平（选填）').click();
+    await personal.fill('#qPullups', '0');
+    await personal.click('#bnMore');
+    await personal.selectOption('#bnProfileSel', 'me');
+    await personal.waitForSelector('#page-train.active');
+    assert.ok(await personal.isVisible('#btnCreatePersonalPlan'));
+    await personal.click('#btnCreatePersonalPlan');
+    await personal.waitForSelector('#page-quiz.active');
+    assert.equal(await personal.inputValue('#qName'), '我的训练');
+    assert.equal(await personal.inputValue('#qPullups'), '0');
+    await personal.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'fitstudio_data_friend') throw new DOMException('simulated quota', 'QuotaExceededError');
+        return original.call(this, key, value);
+      };
+      window.restoreQuizStorage = () => { Storage.prototype.setItem = original; };
+    });
+    let reviewed = '';
+    personal.once('dialog', dialog => { reviewed = dialog.message(); return dialog.dismiss(); });
+    await personal.click('#btnSaveQuiz');
+    assert.match(reviewed, /62.3 kg/);
+    assert.ok(await personal.isVisible('#page-quiz.active'));
+    personal.once('dialog', dialog => dialog.accept());
+    await personal.click('#btnSaveQuiz');
+    assert.ok(await personal.isVisible('#page-quiz.active') && await personal.isVisible('#quizSaveError'));
+    assert.ok(await personal.isVisible('#statusBar'));
+    assert.equal(await personal.inputValue('#qWeight'), '62.3');
+    assert.equal(await personal.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_data_friend'))?.planData ?? null), null);
+    await personal.evaluate(() => window.restoreQuizStorage());
+    personal.once("dialog", dialog => dialog.accept());
+    await personal.click('#btnSaveQuiz');
+    await personal.waitForSelector('#page-train.active');
+    assert.ok(await personal.isHidden('#exampleEntry'));
+    const plan = await personal.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_data_friend')).planData);
+    assert.equal(plan.q.pullups, 0);
+    assert.equal(plan.q.sleep, null);
+    assert.equal(plan.q.weight, 62.3);
+    assert.equal(plan.goals.find(goal => goal.label === '引体向上').target, '0 → 4个');
+    await personal.locator('#weekStrip .day-card.gym').first().click();
+    await personal.locator('#sessionList .s-log').first().click();
+    await personal.fill('#quickWeight', '20');
+    await personal.fill('#quickReps', '8');
+    await personal.click('#logQuickSave');
+    assert.match(await personal.textContent('#logQuickStatus'), /组已保存/);
+    await personal.reload();
+    await personal.waitForSelector('#page-train.active');
+    assert.equal(await personal.inputValue('#profileSel'), 'friend');
+    const saved = await personal.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_data_friend')));
+    assert.ok(saved.logs.some(row => row.sets?.some(set => set.w === 20 && set.r === 8)));
+    assert.equal(await personal.evaluate(() => localStorage.getItem('fitstudio_v1') || localStorage.getItem('fitstudio_v1:bak')), exampleBefore);
+    await personal.click('#bnMore');
+    await personal.selectOption('#bnProfileSel', 'me');
+    assert.equal(await personal.textContent('#btnCreatePersonalPlan'), '回到我的计划');
+    await personal.click('#btnCreatePersonalPlan');
+    await personal.waitForSelector('#page-train.active');
+    assert.deepEqual(await personal.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_data_friend')).planData), plan);
+    await personal.click('#bnMore');
+    await personal.getByRole('button', { name: /健身问卷/ }).click();
+    assert.equal(await personal.inputValue('#qWeight'), '62.3');
+    assert.equal(await personal.inputValue('#qPullups'), '0');
+    await personal.fill('#qWeight', '63');
+    await personal.click('#btnDiscardQuiz');
+    assert.equal(await personal.inputValue('#qWeight'), '62.3');
+    assert.equal(await personal.getAttribute('#quizForm', 'data-dirty'), 'false');
+    await personal.context().close();
+    console.log('PASS personal onboarding, required fields, mobile layout, draft retention, quota retry, first set and isolation');
+
+    const sample = await open(390, 844, true);
+    assert.equal(await sample.inputValue('#profileSel'), 'me');
+    assert.ok(await sample.isVisible('#btnCreatePersonalPlan'));
+    assert.equal(await sample.textContent('#btnCreatePersonalPlan'), '创建我的计划');
+    await sample.click('#bnMore');
+    await sample.getByRole('button', { name: /使用指南/ }).click();
+    await sample.click('#btnReplayGuide');
+    assert.equal(await sample.textContent('#guideNext'), '下一步 →');
+    await sample.click('#guideNext');
+    await sample.click('#guideNext');
+    await sample.click('#guideNext');
+    assert.ok(await sample.isHidden('#guideModal'));
+    await sample.evaluate(() => history.replaceState(null, '', '#quiz'));
+    await sample.reload();
+    await sample.waitForSelector('#page-train.active');
+    assert.equal(await sample.inputValue('#profileSel'), 'me');
+    assert.ok(await sample.isVisible('#btnCreatePersonalPlan'));
+    await sample.evaluate(() => {
+      history.replaceState(null, '', location.pathname);
+      localStorage.setItem('fitstudio_page_v1', 'quiz');
+    });
+    await sample.reload();
+    await sample.waitForSelector('#page-train.active');
+    assert.equal(await sample.inputValue('#profileSel'), 'me');
+    await sample.click('#btnCreatePersonalPlan');
+    await sample.waitForSelector('#page-quiz.active');
+    assert.equal(await sample.inputValue('#profileSel'), 'friend');
+    await fillPlan(sample);
+    await sample.fill('#qName', '隔离草稿');
+    const quizPeer = await sample.context().newPage();
+    await quizPeer.goto(origin + '#quiz');
+    await quizPeer.waitForSelector('#page-quiz.active');
+    assert.equal(await quizPeer.inputValue('#profileSel'), 'friend');
+    assert.equal(await quizPeer.inputValue('#qName'), '');
+    await quizPeer.click('#bnMore');
+    await quizPeer.selectOption('#bnProfileSel', 'me');
+    await sample.waitForSelector('#page-train.active');
+    assert.equal(await sample.inputValue('#profileSel'), 'me');
+    await sample.locator('#quizForm').dispatchEvent('submit');
+    assert.equal(await sample.evaluate(() => JSON.parse(localStorage.getItem('fitstudio_v1'))?.planData ?? null), null);
+    assert.ok(await sample.isVisible('#btnCreatePersonalPlan'));
+    await quizPeer.close();
+    await sample.click('#btnCreatePersonalPlan');
+    await sample.waitForSelector('#page-quiz.active');
+    assert.equal(await sample.inputValue('#qName'), '隔离草稿');
+    await sample.click('#bnMore');
+    await sample.selectOption('#bnProfileSel', 'me');
+    await sample.evaluate(() => {
+      const reg = JSON.parse(localStorage.getItem('fitstudio_profiles'));
+      reg.list.push({ id: 'other', name: '另一档案', kind: 'custom' });
+      localStorage.setItem('fitstudio_profiles', JSON.stringify(reg));
+    });
+    await sample.reload();
+    assert.equal(await sample.textContent('#btnCreatePersonalPlan'), '选择个人档案');
+    await sample.click('#btnCreatePersonalPlan');
+    assert.ok(await sample.isVisible('#bnSheet.open'));
+    assert.equal(await sample.inputValue('#profileSel'), 'me');
+    await sample.context().close();
+    console.log('PASS basketball example onboarding, replay, quiz deep links and cross-tab draft isolation');
 
     const page = await open(1440, 960);
     const nav = name => page.click('.nav-item[data-page="' + name + '"]');
@@ -144,6 +401,8 @@ async function main() {
     const profileId = await page.inputValue('#profileSel');
     assert.match(profileId, /^p/);
     await page.fill('#qName', 'Test');
+    await fillPlan(page);
+    page.once('dialog', dialog => dialog.accept());
     await page.click('#btnSaveQuiz');
     await page.waitForSelector('#page-train.active');
     for (const enabled of [true, false]) {
@@ -245,6 +504,18 @@ async function main() {
     await second.waitForSelector('#syncConflict');
     assert.match(await second.textContent('#statusBar'), /同步暂停/);
     assert.match(await second.textContent('#conflictRows'), /本机 · 78.5.*云端 · 77.5/);
+    // 强制轮询与冲突面板重叠，避免在后台读取时接受一次无效点击。
+    let unblock;
+    const held = new Promise(resolve => { unblock = resolve; });
+    await second.route('**/api/account/data', async route => {
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    await second.click('#accountSync');
+    try {
+      await second.waitForSelector('#preferCloud:disabled');
+      assert.ok(await second.isDisabled('#preferLocal'));
+    } finally { unblock(); }
     await second.click('#preferCloud');
     await second.waitForSelector('#syncConflict', { state: 'hidden' });
     assert.equal(await second.textContent('#sideWeight'), '77.5');

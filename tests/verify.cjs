@@ -23,7 +23,7 @@ part('  function quickRecord','  function presetWeight'),
 part('  function readSet','  function refreshAfterLog'),
 part("  $('logQuickSave').onclick","  $('logUndoSet').onclick"),
 part('  let timerInt','  /* iOS Safari'),
-part('  function tickTimer','  /* ---------- 播放器控件'),
+part('  function endRest','  /* ---------- 播放器控件'),
 read('sw.js').split("self.addEventListener")[0]
 ].join('\n')
 class NodeMock {
