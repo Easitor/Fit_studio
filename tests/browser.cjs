@@ -248,6 +248,68 @@ async function main() {
     await dorm.context().close();
     console.log('PASS guided first set, no-rest countdown, optional loads, manual advance and equipment');
 
+    const resume = await open(320, 568, true);
+    const setClock = async seconds => resume.clock.setFixedTime(thursday + seconds * 1000);
+    const draft = () => resume.evaluate(() => JSON.parse(sessionStorage.getItem('fitstudio_set_clocks_v1')));
+    await setClock(0);
+    await resume.context().setOffline(true);
+    await resume.reload();
+    await resume.tap('#btnFocus');
+    await resume.tap('#workClock .run');
+    await setClock(19);
+    await resume.tap('#workClock .run');
+    assert.equal((await draft()).clocks[0].elapsed, 19000);
+    await resume.reload();
+    assert.match(await resume.textContent('#pendingClocks'), /已暂停/);
+    await resume.tap('#pendingClocks button');
+    assert.equal(await resume.inputValue('#quickReps'), '19');
+    assert.ok(await resume.locator('#logTitle').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + 4, r.y + 4));
+    }));
+    await resume.tap('#workClock .run');
+    await setClock(29);
+    await resume.reload();
+    await resume.tap('#pendingClocks button');
+    assert.equal(await resume.textContent('#workClock [role=timer]'), '0:31');
+    await resume.tap('#workClock .run');
+    await resume.tap('#logQuickSave');
+    assert.equal(await draft(), null);
+    await resume.tap('#logClose');
+    assert.equal(await resume.textContent('#dailyStreak'), '1 天');
+    assert.match(await resume.textContent('#volStats'), /1连续训练/);
+    await resume.reload();
+    for (const button of ['#btnStartWorkout', '#btnFocus']) {
+      await resume.tap(button);
+      assert.equal(await resume.textContent('#logSetTitle'), '计划组已完成');
+      assert.ok(await resume.isHidden('#logQuickSave') && await resume.isVisible('#logFinishExercise'));
+      assert.match(await resume.textContent('#logLastSet'), /29 秒/);
+      if (button === '#btnStartWorkout') await resume.tap('#logClose');
+    }
+    await resume.tap('#logFinishExercise');
+    assert.equal(await resume.textContent('#logTitle'), '弹力带扩胸');
+    await resume.tap('#logClose');
+    assert.match(await resume.textContent('#dayTotals'), /1 个动作 · 1 组/);
+    await resume.context().close();
+    console.log('PASS offline set clocks, unobstructed title, consistent streak and completion without duplicate sets');
+
+    const timed = await open(390, 844, true);
+    const midnight = new Date(2026, 11, 31, 23, 59, 45).getTime();
+    await timed.clock.setFixedTime(midnight);
+    await timed.reload();
+    await timed.tap('#btnFocus');
+    await timed.tap('#workClock .run');
+    await timed.clock.setFixedTime(midnight + 65000);
+    await timed.reload();
+    await timed.tap('#pendingClocks button');
+    assert.match(await timed.textContent('#logSessionDate'), /12月31日/);
+    assert.equal(await timed.inputValue('#quickReps'), '60');
+    await timed.tap('#workClock .reset');
+    await timed.tap('#logClose');
+    assert.ok(await timed.isHidden('#pendingClocks'));
+    await timed.context().close();
+    console.log('PASS elapsed set clock reopens on original date across year boundary without automatic logging');
+
     const overnight = await open(390, 844, true);
     async function resumeOn(date) {
       await overnight.clock.setFixedTime(date.getTime());
