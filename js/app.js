@@ -723,7 +723,7 @@
       saveSetClocks();
     }
     function fill() {
-      if (quick && box.clock === c && logContext && elapsedMs(c) >= 500) output.value = Math.round(elapsedMs(c)/1000);
+      if (quick && box.clock === c && logContext) output.value = Math.round(elapsedMs(c)/1000) || '';
     }
     c.paint = () => {
       const ms = elapsedMs(c);
@@ -766,7 +766,7 @@
     if (quick) {
       box.querySelector('.use').onclick = fill;
       output.value = c.limit;
-      if (c.from === null) fill();
+      if (c.from === null && c.elapsed > 0) fill();
     }
     c.paint();
   }
