@@ -449,6 +449,8 @@
     renderWeek(); renderSession();
   }
   $('btnTrainingToday').onclick = () => selectTrainingDate(todayISO);
+  $('prevTrainingWeek').onclick = () => selectTrainingDate(iso(addDays(fromISO(selDate), -7)));
+  $('nextTrainingWeek').onclick = () => selectTrainingDate(iso(addDays(fromISO(selDate), 7)));
 
   let reviewMonday = null;
   function renderWeeklyReview() {
@@ -557,6 +559,8 @@
   /* ---------- 周历 ---------- */
   function renderWeek() {
     const strip = $('weekStrip');
+    $('prevTrainingWeek').disabled = $('nextTrainingWeek').disabled = !PL;
+    $('weekHeading').textContent = '本周安排';
     if (!PL) {
       strip.innerHTML = '<div class="coach-empty">填写健身问卷后，这里会生成你的专属周历</div>';
       $('weekRange').textContent = ''; $('weekDone').textContent = '0'; $('weekTotal').textContent = '0';
@@ -567,6 +571,9 @@
     strip.innerHTML = '';
     const ws = mondayOf(fromISO(selDate));
     const we = addDays(ws, 6);
+    const offset = Math.round((ws - mondayOf(fromISO(todayISO))) / 604800000);
+    $('weekHeading').textContent = offset === -1 ? '上周安排' : offset === 1 ? '下周安排' :
+      offset ? ws.getFullYear() + ' 年' : '本周安排';
     $('weekRange').textContent = `${ws.getMonth() + 1}.${ws.getDate()} – ${we.getMonth() + 1}.${we.getDate()}`;
     let doneCount = 0, total = 0;
     for (let i = 0; i < 7; i++) {
@@ -845,7 +852,7 @@
     $('shareDay').hidden = true;
     $('shareDay').onclick = null;
     $('streakDetail').hidden = $('daily').hidden;
-    if ($('daily').hidden) return;
+    if ($('daily').hidden) { Experience.prepareCard($('dayCard'), []); return; }
     const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
     const { fatigue, events } = TrainingTools.dashboard(history, EX, historyUnit, todayISO, 28);
     const { streak, counts } = Experience.summary(history, todayISO, selDate);
@@ -878,11 +885,15 @@
         $('recentRecordTitle').focus();
       }
     };
+    const ready = !!store.done[selDate] && counts.length > 0;
+    Experience.prepareCard($('dayCard'), ready ? counts : []);
     if (counts.length) {
       $('dayResults').hidden = false;
       const day = selDate === todayISO ? '今日' : trainingDate(selDate);
       const total = counts.reduce((sum, count) => sum + count, 0);
       $('dayTotals').textContent = day + '已记 ' + counts.length + ' 个动作 · ' + total + ' 组';
+      $('cardReady').hidden = !ready;
+      $('cardAction').textContent = ready ? '预览分享' : '分享成绩';
       $('shareDay').hidden = false;
       $('shareDay').onclick = () => Experience.preview(counts);
     }
@@ -2105,7 +2116,6 @@
     }
     if (store.done[date] && !$('shareDay').hidden) {
       $('shareDay').focus();
-      toast('训练完成 · ' + $('dayTotals').textContent);
     } else toast('已完成 ' + EX[id].name);
   }
   $('logSave').onclick = () => {
@@ -2403,7 +2413,7 @@
     renderWeek(); renderSession();
     if (saved && store.done[selDate]) {
       if (!$('shareDay').hidden) $('shareDay').focus();
-      toast('已标记本次训练完成');
+      else toast('已标记本次训练完成');
     }
   };
 

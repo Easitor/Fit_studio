@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=39">
-  <link rel="stylesheet" href="css/workout-update.css?v=39">
+  <link rel="stylesheet" href="css/style.css?v=40">
+  <link rel="stylesheet" href="css/workout-update.css?v=40">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -101,18 +101,25 @@
         <button id="openBreakthrough" type="button">近 28 天突破<b id="dailyPR"></b></button>
         <button id="openStreak" type="button">连续训练<b id="dailyStreak"></b></button>
       </div>
-      <div class="daily-line" id="dayResults" hidden>
-        <p id="dayTotals"></p>
-        <button type="button" id="shareDay" hidden>分享成绩</button>
+      <div id="dayResults" hidden>
+        <button type="button" class="daily-line" id="shareDay" aria-haspopup="dialog" hidden>
+          <canvas id="dayCard" width="1080" height="1440" aria-hidden="true" hidden></canvas>
+          <span class="day-summary"><strong id="cardReady" hidden>训练成绩卡已生成</strong><span id="dayTotals"></span></span>
+          <span id="cardAction">分享成绩</span>
+        </button>
       </div>
     </section>
     <div class="example-entry" id="exampleEntry" hidden>
       <div><strong>篮球示例计划</strong><p id="exampleEntryHint">准备好开始自己的训练了吗？</p></div>
       <button class="btn primary" id="btnCreatePersonalPlan" type="button">创建我的计划</button>
     </div>
-    <section class="week-card training-week" aria-label="本周安排">
+    <section class="week-card training-week" aria-label="训练周历">
       <div class="week-head">
-        <div class="week-title">本周安排 <span class="week-range" id="weekRange"></span></div>
+        <div class="week-switch">
+          <button class="btn ghost" type="button" id="prevTrainingWeek" aria-label="上一周" title="上一周">‹</button>
+          <div class="week-title" aria-live="polite"><span id="weekHeading">本周安排</span><span class="week-range" id="weekRange"></span></div>
+          <button class="btn ghost" type="button" id="nextTrainingWeek" aria-label="下一周" title="下一周">›</button>
+        </div>
         <div class="training-week-meta">
           <button class="btn ghost" id="btnTrainingToday" hidden>回到今天</button>
           <div class="week-count">力量课 <b id="weekDone">0</b>/<span id="weekTotal">3</span></div>
@@ -1202,18 +1209,18 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=39"></script>
-<script src="js/motion.js?v=39"></script>
-<script src="js/exercises.js?v=39"></script>
-<script src="js/plan.js?v=39"></script>
-<script src="js/coach.js?v=39"></script>
-<script src="js/sync.js?v=39"></script>
-<script src="js/training-tools.js?v=39"></script>
-<script src="js/account.js?v=39"></script>
-<script src="js/plan-advisor.js?v=39"></script>
-<script src="js/equipment.js?v=39"></script>
-<script src="js/backup.js?v=39"></script>
-<script src="js/experience.js?v=39"></script>
-<script src="js/app.js?v=39"></script>
+<script src="js/figure.js?v=40"></script>
+<script src="js/motion.js?v=40"></script>
+<script src="js/exercises.js?v=40"></script>
+<script src="js/plan.js?v=40"></script>
+<script src="js/coach.js?v=40"></script>
+<script src="js/sync.js?v=40"></script>
+<script src="js/training-tools.js?v=40"></script>
+<script src="js/account.js?v=40"></script>
+<script src="js/plan-advisor.js?v=40"></script>
+<script src="js/equipment.js?v=40"></script>
+<script src="js/backup.js?v=40"></script>
+<script src="js/experience.js?v=40"></script>
+<script src="js/app.js?v=40"></script>
 </body>
 </html>
