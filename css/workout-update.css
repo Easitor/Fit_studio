@@ -263,6 +263,9 @@
 
 /* 训练首页、专注记录与本机分享 */
 .training-hero-actions{flex-wrap:wrap}
+#pendingClocks{grid-column:1/-1}
+#pendingClocks .btn{display:block;width:100%;min-height:44px;text-align:left;color:#bdeaff;white-space:normal}
+#pendingClocks .btn+.btn{margin-top:6px}
 #daily{margin:0 0 14px;padding:0 14px;border:1px solid var(--line);border-radius:18px;background:#101c22}
 .daily-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #daily button,#navTop,#logMore,#shareClose{font:inherit;cursor:pointer;border:none;color:#c7dfd7;background:transparent;min-height:44px}

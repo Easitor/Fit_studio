@@ -607,6 +607,85 @@
   }
   // One clock per profile, date and exercise/step. No rest timer state is shared.
   const workClocks = new Map();
+  const setClockKey = 'fitstudio_set_clocks_v1';
+  const clockUid = (date, key, target) => JSON.stringify([profiles.active, date, key, target]);
+  const timedSet = c => c.id && (c.from !== null || c.elapsed > 0);
+  const elapsedMs = c => Math.min(c.limit * 1000, c.elapsed + (c.from === null ? 0 : Math.max(0, Date.now() - c.from)));
+  // Only keep the clock, never form values, notes or measurements from other fields.
+  function saveSetClocks() {
+    const clocks = [];
+    for (const c of workClocks.values()) {
+      if (!timedSet(c)) continue;
+      const { id, date, index, target, limit, from, elapsed, focus, changed } = c;
+      clocks.push({ id, date, index, target, limit, from, elapsed, focus, changed });
+    }
+    try {
+      if (clocks.length) sessionStorage.setItem(setClockKey, JSON.stringify({
+        account: Account.user?.id ?? null, profile: profiles.active, clocks
+      }));
+      else sessionStorage.removeItem(setClockKey);
+    } catch (e) { /* Private browsing may only support in-memory timers. */ }
+  }
+  function matchesSet(c) {
+    const rec = store.logs.find(r => r.quick && r.d === c.date && r.id === c.id);
+    return PL && !isRo() && setsOfRecord(rec).length === c.index &&
+      sessionPlan(c.date).items.some(item => item.id === c.id && timeTarget(item.rx.r) === c.target);
+  }
+  function restoreSetClocks() {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem(setClockKey)); } catch (e) { /* Ignore malformed timers. */ }
+    const account = Account.user?.id ?? null;
+    if (saved?.profile !== profiles.active || saved.account !== account || !Array.isArray(saved.clocks)) {
+      saveSetClocks();
+      return;
+    }
+    const now = Date.now();
+    for (const data of saved.clocks) {
+      if (!data || typeof data !== 'object') continue;
+      const { id, date, index, target, limit, from, elapsed, changed } = data;
+      if (typeof id !== 'string' || !Object.hasOwn(EX, id) || typeof date !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) || iso(fromISO(date)) !== date ||
+          !Number.isInteger(limit) || limit < 1 || limit > 86400 || !(target > 0) ||
+          !Number.isFinite(changed) || changed > now || now - changed > 86400000 ||
+          !Number.isFinite(elapsed) || elapsed < 0 || elapsed > limit * 1000 ||
+          (from !== null && (!Number.isFinite(from) || from > now || now - from > 86400000)) ||
+          !timedSet(data) || !matchesSet(data)) continue;
+      const c = { id, date, index, target, limit, from, elapsed, changed, account,
+        focus: data.focus === true, profile: profiles.active, title: EX[id].name };
+      if (elapsedMs(c) >= limit * 1000) { c.from = null; c.elapsed = limit * 1000; c.done = true; }
+      workClocks.set(clockUid(date, ['set', id, index], target), c);
+    }
+    saveSetClocks();
+  }
+  function renderPendingClocks() {
+    const list = $('pendingClocks');
+    list.replaceChildren();
+    for (const [key, c] of workClocks) {
+      if (!timedSet(c)) continue;
+      if (!matchesSet(c)) { workClocks.delete(key); saveSetClocks(); continue; }
+      const button = document.createElement('button');
+      button.className = 'btn ghost';
+      button.type = 'button';
+      const state = c.done ? '时间到，确认记组' : c.from === null ? '已暂停，继续计时' : '计时中，返回动作';
+      button.textContent = (c.date === todayISO ? '' : trainingDate(c.date) + ' · ') + c.title + ' · ' + state;
+      button.onclick = () => {
+        selectTrainingDate(c.date);
+        openLog(c.id, c.focus);
+      };
+      list.appendChild(button);
+    }
+    list.hidden = !list.childElementCount;
+  }
+  function finishClock(c) {
+    c.done = true; c.elapsed = c.limit * 1000; c.from = null;
+    beep(); vibrate([350,100,350]);
+    if (c.id) {
+      c.changed = Date.now();
+      saveSetClocks();
+      if (!logContext) renderPendingClocks();
+    }
+    if (!logContext || c.box?.clock !== c) toast(c.title + ' · 动作时间到');
+  }
   function timeTarget(raw) {
     const m = String(raw).match(/(\d+(?:\.\d+)?)(?:\s*[~～—–至-]\s*\d+(?:\.\d+)?)?\s*(分钟|分(?:钟)?(?!组)|秒|min\b|s\b)/i);
     if (!m) return 0;
@@ -617,12 +696,15 @@
     box.clock = null; box.replaceChildren();
     box.hidden = !target;
     if (!target) return;
-    const uid = JSON.stringify([profiles.active,quick ? logContext.date : selDate,key,target]);
+    const date = quick ? logContext.date : selDate;
+    const uid = clockUid(date, key, target);
     let c = workClocks.get(uid);
     if (!c) {
-      c = { target, limit:target, elapsed:0, from:null, done:false, profile:profiles.active, title };
+      c = { target, limit:target, elapsed:0, from:null, done:false, profile:profiles.active, account:Account.user?.id ?? null, title };
+      if (quick === true) Object.assign(c, { id:key[1], index:key[2], date });
       workClocks.set(uid,c);
     }
+    if (c.id) c.focus = !!logContext.focus;
     c.box = box;
     box.clock = c;
     box.className = 'work-clock';
@@ -635,17 +717,19 @@
       <small role="status"></small>`;
     const input = box.querySelector('input');
     input.value = c.limit;
-    const elapsed = () => Math.min(c.limit*1000, c.elapsed + (c.from === null ? 0 : Math.max(0,Date.now()-c.from)));
+    function changed() {
+      if (!c.id) return;
+      c.changed = Date.now();
+      saveSetClocks();
+    }
     function fill() {
-      if (quick && box.clock === c && logContext && elapsed() >= 500) output.value = Math.round(elapsed()/1000);
+      if (quick && box.clock === c && logContext) output.value = Math.round(elapsedMs(c)/1000) || '';
     }
     c.paint = () => {
-      const ms = elapsed();
+      const ms = elapsedMs(c);
       const finished = !c.done && ms >= c.limit*1000;
       if (finished) {
-        c.done = true; c.elapsed = ms; c.from = null;
-        beep(); vibrate([350,100,350]);
-        if (!quick || box.clock !== c || !logContext) toast(c.title + ' · 动作时间到');
+        finishClock(c);
         fill();
       }
       if (box.clock !== c || !box.isConnected) return;
@@ -663,6 +747,7 @@
     };
     function reset() {
       c.from = null; c.elapsed = 0; c.done = false;
+      changed();
       if (quick) output.value = c.limit;
       c.paint();
     }
@@ -673,14 +758,15 @@
     box.querySelector('.reset').onclick = reset;
     box.querySelector('.run').onclick = () => {
       unlockAudio();
-      if (c.from !== null) { c.elapsed = elapsed(); c.from = null; fill(); }
+      if (c.from !== null) { c.elapsed = elapsedMs(c); c.from = null; fill(); }
       else { if (c.done) reset(); c.from = Date.now(); }
+      changed();
       c.paint();
     };
     if (quick) {
       box.querySelector('.use').onclick = fill;
       output.value = c.limit;
-      if (c.from === null) fill();
+      if (c.from === null && c.elapsed > 0) fill();
     }
     c.paint();
   }
@@ -721,8 +807,13 @@
   }
   function updateWorkClocks() {
     for (const [key,c] of workClocks) {
-      if (profiles.active !== c.profile) workClocks.delete(key);
-      else if (c.from !== null) c.paint();
+      if (profiles.active !== c.profile || c.account !== (Account.user?.id ?? null)) {
+        workClocks.delete(key);
+        if (c.id) saveSetClocks();
+      } else if (c.from !== null) {
+        if (c.paint) c.paint();
+        else if (elapsedMs(c) >= c.limit * 1000) finishClock(c);
+      }
     }
   }
   setInterval(updateWorkClocks,200);
@@ -806,6 +897,7 @@
     $('trainingHeatmapTitle').focus();
   };
   function renderTrainingHero(sess, exs, doneList) {
+    renderPendingClocks();
     const start = $('btnStartWorkout');
     const awaiting = exs.filter(id => !doneList.includes(id));
     const started = store.logs.find(rec => rec.d === selDate && awaiting.includes(rec.id) && setsOfRecord(rec).length);
@@ -832,7 +924,7 @@
       start.textContent = isRo() ? '查看动作示范' : next ? (logged || progress ? '继续训练' : '开始训练') : '查看训练清单';
       start.onclick = () => {
         if (isRo()) showTrainingDemo(next || exs[0]);
-        else if (next) openLog(next);
+        else if (next) openLog(next, false, true);
         else $('sessionListTitle').scrollIntoView({ block: 'start' });
       };
     } else {
@@ -1388,32 +1480,29 @@
     const W = c.clientWidth, H = 220;
     c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const logs = store.logs || [];
+    const history = TrainingTools.exerciseHistory(store.logs, setsOfRecord);
     const now = mondayOf(new Date());
     const weeks = [];
     for (let i = 7; i >= 0; i--) { const ws = addDays(now, -7 * i); weeks.push({ label: `${ws.getMonth() + 1}/${ws.getDate()}`, vol: {}, total: 0 }); }
     const wIndexOf = ds => { const idx = 7 + Math.round((mondayOf(fromISO(ds)) - now) / 86400000 / 7); return (idx >= 0 && idx < 8) ? idx : -1; };
     let totalAll = 0; const sessionDays = new Set(); const muscleTotal = {};
-    for (const l of logs) {
-      const wi = wIndexOf(l.d); if (wi < 0 || l.d > todayISO) continue;
-      const ex = EX[l.id]; if (!ex) continue;
-      const fallback = historyUnit(l.id);
-      for (const s of setsOfRecord(l)) {
-        if (!(s?.r > 0)) continue;
-        sessionDays.add(l.d);
-        const ton = TrainingTools.setVolume(s, fallback);
+    for (const [id, days] of history) {
+      const ex = EX[id]; if (!ex) continue;
+      const fallback = historyUnit(id);
+      for (const { date, sets } of days) {
+        const wi = wIndexOf(date); if (wi < 0 || date > todayISO || !sets.length) continue;
+        sessionDays.add(date);
+        const ton = sets.reduce((sum, set) => sum + TrainingTools.setVolume(set, fallback), 0);
         if (!ton) continue;
         weeks[wi].total += ton; totalAll += ton;
         const ms = ex.muscles || ['core'];
         ms.forEach(m => { weeks[wi].vol[m] = (weeks[wi].vol[m] || 0) + ton / ms.length; muscleTotal[m] = (muscleTotal[m] || 0) + ton / ms.length; });
       }
     }
-    let streak = 0, d = new Date();
-    if (!store.done[iso(d)]) d = addDays(d, -1);
-    while (store.done[iso(d)]) { streak++; d = addDays(d, -1); }
+    const { streak } = Experience.summary(history, todayISO);
     $('volStats').innerHTML =
       `<div class="vs"><b>${(weeks[7].total / 1000).toFixed(1)}t</b><span>本周容量</span></div>` +
-      `<div class="vs"><b>${streak}</b><span>连续打卡(天)</span></div>` +
+      `<div class="vs"><b>${streak}</b><span>连续训练(天)</span></div>` +
       `<div class="vs"><b>${sessionDays.size}</b><span>近8周训练日</span></div>` +
       `<div class="vs"><b>${(totalAll / 1000).toFixed(1)}t</b><span>近8周总容量</span></div>`;
     const top = Object.entries(muscleTotal).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
@@ -1725,10 +1814,11 @@
   $('amountDown').onclick = () => adjustQuick('quickReps', -1);
   $('amountUp').onclick = () => adjustQuick('quickReps', 1);
   function renderSetStage(count) {
-    const pending = !!logContext.advance;
+    const pending = !!(logContext.advance || logContext.review);
     $('logSetTitle').textContent = pending ? '计划组已完成' : `第 ${count + 1} 组`;
     $('logSetInputs').hidden = pending;
     $('logExtraSet').hidden = !pending;
+    $('logQuickSave').hidden = pending || !$('logDetails').hidden;
   }
   function renderQuickLog() {
     const { id, date } = logContext;
@@ -1786,6 +1876,10 @@
     if (!logContext?.focus) return;
     if (quickRecord()?.pain) { $('focusNext').textContent = '有不适记录，请暂停相关动作。自动切换已关闭。'; return; }
     const next = nextInSession();
+    if (logContext.review) {
+      $('focusNext').textContent = next ? '确认后切换 · ' + EX[next].name : '确认后结束本次训练';
+      return;
+    }
     const noRest = dayRx(logContext.id, logContext.date).rest === 0;
     const when = noRest ? '达标后留 5 秒撤销，再自动' : '完成计划组后自动';
     const pending = noRest ? '倒计时结束自动' : '休息结束自动';
@@ -1796,6 +1890,7 @@
     if (!logContext?.advance) return;
     if (logContext.transitionOnly) stopTimer();
     logContext.advance = false;
+    logContext.review = true;
     renderSetStage(setsOfRecord(quickRecord()).length);
     $('focusNext').textContent = '已暂停自动切换，可手动完成动作';
   }
@@ -1803,7 +1898,12 @@
   $('logScroll').addEventListener('click', e => {
     if (e.target.closest('button,summary')) cancelAdvance();
   }, true);
-  $('logExtraSet').onclick = () => $('quickReps').focus();
+  $('logExtraSet').onclick = () => {
+    logContext.review = false;
+    renderSetStage(setsOfRecord(quickRecord()).length);
+    focusHint();
+    $('quickReps').focus();
+  };
   function logOverflow() {
     const box = $('logScroll');
     $('logMore').hidden = !logContext || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
@@ -1814,10 +1914,13 @@
     const observer = new ResizeObserver(logOverflow);
     for (const id of ['logScroll','logQuickPanel','logDetails']) observer.observe($(id));
   }
-  function openLog(id, focus = false) {
+  function openLog(id, focus = false, resume = focus) {
     if (guard()) return;
     logTrigger = document.activeElement;
     logContext = { id, date: selDate, profile: profiles.active, focus };
+    const rec = quickRecord();
+    const hasTimer = [...workClocks.values()].some(c => timedSet(c) && c.id === id && c.date === selDate);
+    logContext.review = resume && !hasTimer && !rec?.pain && setsOfRecord(rec).length >= dayRx(id).s;
     $('logModal').classList.toggle('immersive', focus);
     $('focusNext').hidden = !focus;
     focusHint();
@@ -1826,7 +1929,7 @@
     if (focus) loadExercise(id);
     $('logSessionDate').textContent = trainingDate(selDate) +
       (focus ? ' · 沉浸训练 ' + (exList(selDate).indexOf(id)+1) + '/' + exList(selDate).length : '');
-    $('logQuickStatus').textContent = '';
+    $('logQuickStatus').textContent = logContext.review ? '上次已达标，请确认完成' : '';
     showLogDetails(false);
     fillLogNotes();
     $('logHistory').open = false;
@@ -1858,6 +1961,7 @@
     $('logWarmupFields').replaceChildren();
     $('logHistoryDays').replaceChildren();
     logContext = null;
+    renderPendingClocks();
     if (logTrigger?.isConnected) logTrigger.focus({ preventScroll: true });
     else $('btnStartWorkout').focus({ preventScroll: true });
   }
@@ -1871,7 +1975,7 @@
   function showLogDetails(show) {
     $('logQuickPanel').hidden = show;
     $('quickFeedback').hidden = show;
-    $('logQuickSave').hidden = show;
+    $('logQuickSave').hidden = show || !!(logContext.review || logContext.advance);
     $('logScroll').scrollTop = 0;
     $('logDetails').hidden = !show;
     $('logDetailsBtn').setAttribute('aria-expanded', String(show));
@@ -1931,7 +2035,7 @@
   $('logDetailsBtn').onclick = () => { if (canWriteLog()) { showLogDetails(true); $('logQuickBack').focus(); } };
   $('logQuickBack').onclick = () => { showLogDetails(false); $('logDetailsBtn').focus(); };
   $('logQuickSave').onclick = () => {
-    if (!canWriteLog() || timerId !== null || Date.now() - lastQuickSaveAt < 450) return;
+    if (!canWriteLog() || logContext.review || timerId !== null || Date.now() - lastQuickSaveAt < 450) return;
     const clock = $('workClock').clock;
     if (clock && clock.from !== null) {
       $('logQuickStatus').textContent = '请先暂停动作计时，确认实测秒数。';
@@ -1951,7 +2055,7 @@
     lastQuickSaveAt = Date.now();
     writeLog(date, sets, !!rec?.pain, rec?.painAt, rec, true);
     const saved = save();
-    if (clock) { clock.elapsed = 0; clock.done = false; }
+    if (clock) { clock.elapsed = 0; clock.done = false; saveSetClocks(); }
     const rx = dayRx(id, date);
     logContext.advance = logContext.focus && saved && !rec?.pain && sets.length >= rx.s;
     logContext.transitionOnly = logContext.advance && rx.rest === 0;
@@ -1966,20 +2070,22 @@
     if (!canWriteLog()) return;
     const rec = quickRecord();
     cancelAdvance();
+    logContext.review = false;
     const sets = setsOfRecord(rec).slice(0, -1);
     if (!rec) return;
     if (sets.length || rec.pain) writeLog(rec.d, sets, rec.pain, rec.painAt, rec, true);
     else store.logs.splice(store.logs.indexOf(rec), 1);
     if (timerId === logContext.id && timerDate === logContext.date) stopTimer();
     const saved = save();
-    refreshAfterLog(); renderQuickLog();
+    refreshAfterLog(); renderQuickLog(); focusHint();
     $('logQuickStatus').textContent = saved ? '已撤销最后一组' : '撤销暂存，请导出备份。';
   };
   $('logFinishExercise').onclick = finishExercise;
   function finishExercise() {
     if (!canWriteLog() || !setsOfRecord(quickRecord()).length) return;
-    if ($('workClock').clock?.from != null) {
-      $('logQuickStatus').textContent = '请先暂停动作计时，再完成动作。';
+    const clock = $('workClock').clock;
+    if (clock && timedSet(clock)) {
+      $('logQuickStatus').textContent = '这次计时还未记录，请记组或重置后再完成动作。';
       return;
     }
     const focus = logContext.focus;
@@ -3446,6 +3552,7 @@
   function switchProfile(id) {
     if (logContext) closeLog();
     workClocks.clear();
+    saveSetClocks();
     if (timerProfile && timerProfile !== id) stopTimer();
     profiles.active = id; saveProfiles();
     store = loadStore(id);
@@ -4055,19 +4162,23 @@
   };
 
   /* ---------- 状态条：离线 / 存储异常 / 备份恢复 ---------- */
+  let dismissedStatus = '';
   function renderStatus() {
     const bar = $('statusBar');
     const msgs = [];
-    if (!navigator.onLine) msgs.push('📴 离线中：训练与记录照常保存在本机' + (Account.user || Sync.available() ? '，联网后自动同步' : ''));
+    if (!navigator.onLine && !storageProblem) msgs.push('离线中 · 记录保存在本机' + (Account.user || Sync.available() ? '，联网后自动同步' : ''));
     if (storageProblem) msgs.push('⚠ 存储写入失败：请导出备份或清理旧记录');
     if (Account.conflicts) msgs.push('同步暂停 · 请到「账号与同步」核对两端记录');
     if (recoverNotice) msgs.push('🛟 ' + recoverNotice);
-    if (!msgs.length) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
-    bar.innerHTML = msgs.map(m => `<span>${escapeHtml(m)}</span>`).join('') + '<button class="status-close" id="statusClose" title="收起">✕</button>';
+    const status = msgs.join(' / ');
+    if (status !== dismissedStatus) dismissedStatus = '';
+    if (!status || dismissedStatus) { bar.classList.remove('show'); bar.replaceChildren(); return; }
+    bar.classList.toggle('important', !!(storageProblem || Account.conflicts || recoverNotice));
+    bar.innerHTML = msgs.map(m => `<span>${escapeHtml(m)}</span>`).join('') + '<button class="status-close" id="statusClose" aria-label="收起状态提示">✕</button>';
     bar.classList.add('show');
-    $('statusClose').onclick = () => { recoverNotice = ''; bar.classList.remove('show'); };
+    $('statusClose').onclick = () => { dismissedStatus = status; recoverNotice = ''; bar.classList.remove('show'); };
   }
-  window.addEventListener('online', () => { renderStatus(); toast('已恢复联网'); });
+  window.addEventListener('online', () => { renderStatus(); if (!logContext) toast('已恢复联网'); });
   window.addEventListener('offline', renderStatus);
 
   /* ---------- 跨标签页：别的标签改了数据，本页跟随，避免旧内存覆盖新数据 ---------- */
@@ -4165,6 +4276,7 @@
     const p = activeProfile();
     PL = p.kind === 'me' ? PLAN : (store.planData ? Coach.buildPlan(store.planData) : null);
   }
+  restoreSetClocks();
   renderAll();
   restoreRest();
   refreshToday();
