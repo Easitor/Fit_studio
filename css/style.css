@@ -581,9 +581,12 @@ body::after{opacity:.35}
 .training-meter progress{width:min(220px,55%);height:6px;accent-color:var(--green)}
 .training-meter span{font-size:.875rem;color:#a6c5b7}
 .training-week{background:#0e161a;border-radius:16px;padding:12px 15px;margin-bottom:14px}
-.training-week .week-head{align-items:center;margin-bottom:8px}
+.training-week .week-head{align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:4px 8px}
+.training-week-meta{margin-left:auto}
+.week-switch{display:flex;align-items:center;gap:6px;text-align:center}
+.week-switch .btn{padding:0;min-width:44px;min-height:44px;font-size:1.6rem;line-height:1}
 .training-week .week-title{font-size:.95rem}
-.training-week .week-range{font-variant-numeric:tabular-nums;white-space:nowrap}
+.training-week .week-range{display:block;min-width:94px;font-variant-numeric:tabular-nums;white-space:nowrap;margin:0}
 .training-week .week-count{font-size:.8rem;letter-spacing:0;white-space:nowrap}
 .training-week .day-card{padding:6px 2px;color:var(--txt);min-width:0;border-radius:11px}
 .training-week .day-card span{display:block}
@@ -595,7 +598,7 @@ body::after{opacity:.35}
 .training-week .day-card.selected{outline:2px solid var(--green2);outline-offset:0}
 .training-week .day-card:hover{transform:none}
 .training-week .day-card.done .dnum::after{content:"";display:inline-block;width:6px;height:6px;margin-left:3px;vertical-align:middle;border-radius:50%;background:var(--green)}
-#btnTrainingToday{font-size:.78rem;min-height:38px;padding:4px 9px}
+#btnTrainingToday{font-size:.81rem;min-height:44px;padding:4px 9px}
 .training-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(245px,1fr);gap:14px;align-items:start}
 .training-primary,.training-support{min-width:0}
 .training-primary .session-card,.training-detail{background:#10171c;border:1px solid var(--line2);border-radius:16px;box-shadow:none;backdrop-filter:none}
@@ -757,7 +760,6 @@ body:has(#trainingTimerHome .rest-timer:not([hidden])) .main{padding-bottom:150p
   #btnStartWorkout{flex:1}
   .training-week{padding:10px}
   .training-week .week-title{white-space:nowrap}
-  .training-week .week-range{display:none}
   .training-week .week-strip{gap:4px}
   .training-week .day-card .dlabel{font-size:.6875rem}
   .training-grid{gap:8px}

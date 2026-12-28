@@ -71,6 +71,7 @@ async function main() {
     assert.deepEqual(unexpected, []);
     await pages.close();
     console.log('PASS GitHub Pages project path, local backup and no API probes');
+    await require('./pilot.cjs')(browser);
 
     const gym = await open(1024, 576);
     await gym.locator('#weekStrip > *').first().click();
@@ -309,6 +310,52 @@ async function main() {
     assert.ok(await timed.isHidden('#pendingClocks'));
     await timed.context().close();
     console.log('PASS elapsed set clock reopens on original date across year boundary without automatic logging');
+
+    const completed = await open(320, 568, true);
+    const monday = new Date(2026, 11, 28, 12).getTime();
+    await completed.clock.setFixedTime(monday);
+    await completed.reload();
+    await completed.context().setOffline(true);
+    await completed.tap('#prevTrainingWeek');
+    assert.equal(await completed.textContent('#weekHeading'), '上周安排');
+    await completed.locator('#weekStrip > *').nth(3).tap();
+    assert.match(await completed.textContent('#sessionDate'), /12月24日/);
+    assert.ok(await completed.locator('.training-week').evaluate(x => x.scrollWidth <= x.clientWidth));
+    await completed.tap('#btnFocus');
+    let count = 0;
+    while (await completed.isVisible('#logModal') && count < 15) {
+      await completed.clock.setFixedTime(monday + (++count) * 1000);
+      await completed.tap('#logQuickSave');
+      if (await completed.isVisible('#btnTimer')) await completed.tap('#btnTimer');
+    }
+    assert.equal(count, 10);
+    assert.match(await completed.textContent('#sessionProgress'), /5 \/ 5/);
+    assert.equal(await completed.getAttribute('#dayCard', 'data-counts'), '3,2,2,2,1');
+    assert.ok(await completed.isVisible('#dayCard') && await completed.isHidden('#shareDialog'));
+    assert.ok(await completed.locator('#shareDay').evaluate(x => x.scrollWidth <= x.clientWidth));
+    await completed.tap('#shareDay');
+    assert.ok(await completed.evaluate(() =>
+      document.getElementById('scoreCard').toDataURL() === document.getElementById('dayCard').toDataURL()));
+    await completed.waitForSelector('#saveCard:enabled');
+    await completed.evaluate(() => {
+      const score = document.getElementById('scoreCard');
+      score.toBlob = callback => { window.finishOldCard = () => callback(null); };
+      document.querySelector('#cardFormats button[value="1080"]').click();
+      delete score.toBlob;
+      document.getElementById('shareClose').click();
+      document.getElementById('shareDay').click();
+    });
+    await completed.waitForSelector('#saveCard:enabled');
+    await completed.evaluate(() => window.finishOldCard());
+    assert.match(await completed.textContent('#shareInfo'), /本机生成/);
+    await completed.tap('#shareClose');
+    await completed.tap('#nextTrainingWeek');
+    assert.ok(await completed.isHidden('#shareDay'));
+    assert.equal(await completed.getAttribute('#dayCard','data-counts'), null);
+    await completed.tap('#btnTrainingToday');
+    assert.match(await completed.textContent('#sessionDate'), /今天.*12月28日/);
+    await completed.context().close();
+    console.log('PASS offline previous week, full five-exercise session, automatic local card and clearing on date change');
 
     const overnight = await open(390, 844, true);
     async function resumeOn(date) {

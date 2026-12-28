@@ -270,9 +270,15 @@
 .daily-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #daily button,#navTop,#logMore,#shareClose{font:inherit;cursor:pointer;border:none;color:#c7dfd7;background:transparent;min-height:44px}
 #daily #shareDay,#daily #todayPlan{font-weight:600;text-align:left}
-#daily #todayPlan{flex:1;line-height:1.4;padding:8px 16px 8px 0;position:relative}
+#daily #todayPlan{flex:1;line-height:1.4;padding:8px 16px 8px 0;position:relative;text-wrap:balance}
 #daily #todayPlan::after{content:"›";position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--green2)}
-#daily #shareDay{color:#86f3b1;flex:none;padding:4px 0 4px 10px}
+#daily #shareDay{color:#86f3b1;width:100%;padding:6px 0;min-height:46px}
+#dayCard{flex:none;width:54px;height:72px;border-radius:6px;outline:1px solid #39564f}
+.day-summary{flex:1}
+#cardReady{display:block;color:#9bf5c0;font-size:.95rem;margin-bottom:3px}
+#cardAction{flex:none;font-size:.9rem}
+#cardReady:not([hidden])~#dayTotals{font-size:.83rem;font-weight:500}
+#dayCard:not([hidden])~#cardAction{background:#204439;color:#a5ffcf;border-radius:10px;padding:10px 9px}
 #dailyStats,#dayResults{border-top:1px solid #314038}
 #dayTotals{font-size:.9rem;color:#e5f5ef;line-height:1.4}
 #dailyStats{display:grid;grid-template-columns:1fr 1.55fr .9fr;gap:12px}

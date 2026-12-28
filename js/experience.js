@@ -18,6 +18,10 @@ const Experience = (() => {
 
   function draw(canvas, counts) {
     const ctx = canvas.getContext('2d');
+    const rect = (x, y, width, height, radius) => {
+      if (ctx.roundRect) ctx.roundRect(x, y, width, height, radius);
+      else ctx.rect(x, y, width, height);
+    };
     const total = counts.reduce((sum, count) => sum + count, 0);
     const square = canvas.height === canvas.width;
     const ink = '#102925', mint = '#88f2bc', paper = '#f4fff9';
@@ -54,7 +58,7 @@ const Experience = (() => {
     const top = square ? 608 : 766;
     ctx.fillStyle = mint;
     ctx.beginPath();
-    ctx.roundRect(56, top, 968, canvas.height - top - 56, 48);
+    rect(56, top, 968, canvas.height - top - 56, 48);
     ctx.fill();
     label('每个动作的组数', 110, top + 90, 42, ink, 840);
     const bottom = canvas.height - 114;
@@ -69,19 +73,34 @@ const Experience = (() => {
       ctx.fillStyle = ink;
       ctx.beginPath();
       const radius = Math.min(14, width / 2);
-      ctx.roundRect(x - width / 2, bottom - height, width, height, [radius, radius, 0, 0]);
+      rect(x - width / 2, bottom - height, width, height, [radius, radius, 0, 0]);
       ctx.fill();
       if (step >= 52) label(count, x, bottom - height - 14, 36, ink, step - 6, 'center');
     });
   }
 
+  function prepareCard(canvas, counts) {
+    const key = counts.join(',');
+    if ((canvas.dataset.counts || '') === key) return;
+    canvas.hidden = !key;
+    if (key) {
+      draw(canvas, counts);
+      canvas.dataset.counts = key;
+    } else {
+      canvas.width = 1080;
+      canvas.removeAttribute('aria-label');
+      delete canvas.dataset.counts;
+    }
+  }
+
+  // A PNG callback from a closed preview must not replace a newer day's file.
+  let revision = 0;
   function preview(counts) {
     if (!counts.length) return;
     const el = id => document.getElementById(id);
     const dialog = el('shareDialog'), canvas = el('scoreCard');
     const info = el('shareInfo'), send = el('sendCard'), save = el('saveCard');
     const formats = el('cardFormats').querySelectorAll('button');
-    let revision = 0;
     function render(format) {
       const current = ++revision;
       for (const button of formats) button.setAttribute('aria-pressed', String(button === format));
@@ -90,7 +109,11 @@ const Experience = (() => {
       send.hidden = true;
       save.disabled = true;
       send.onclick = save.onclick = null;
-      draw(canvas, counts);
+      const ready = el('dayCard');
+      if (ready.height === canvas.height && ready.dataset.counts === counts.join(',')) {
+        canvas.getContext('2d').drawImage(ready, 0, 0);
+        canvas.setAttribute('aria-label', ready.getAttribute('aria-label'));
+      } else draw(canvas, counts);
       canvas.toBlob(blob => {
         if (!dialog.open || current !== revision) return;
         if (!blob) { info.textContent = '生成图片失败，请截图保存。'; return; }
@@ -104,7 +127,8 @@ const Experience = (() => {
         };
         if (!navigator.canShare || !navigator.share) return;
         const data = { files: [new File([blob], 'Fit-Studio.png', { type: blob.type })] };
-        send.hidden = !navigator.canShare(data);
+        try { send.hidden = !navigator.canShare(data); }
+        catch { return; }
         send.onclick = async () => {
           try { await navigator.share(data); }
           catch (error) {
@@ -126,5 +150,5 @@ const Experience = (() => {
     dialog.showModal();
     render(formats[0]);
   }
-  return { summary, preview };
+  return { summary, prepareCard, preview };
 })();

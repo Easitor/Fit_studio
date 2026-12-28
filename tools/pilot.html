@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Fit Studio · 首组体验观察表</title>
+<style>
+  *{box-sizing:border-box}
+  :root{color-scheme:light;--ink:#102d2a;--sub:#49645f;--green:#00674f;--line:#d4e1dc}
+  body{margin:0;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;background:#f2f6f4;color:var(--ink)}
+  main{max-width:1060px;margin:auto;padding:30px 24px 48px}
+  header,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  header{margin-bottom:20px}
+  .brand{display:inline-flex;align-items:center;gap:12px;font-size:18px;font-weight:850;letter-spacing:.045em}
+  .brand::before{content:"";display:block;width:32px;height:19px;transform:skew(-21deg);
+    background:repeating-linear-gradient(to right,var(--green) 0 8px,transparent 8px 12px)}
+  .tag{font-size:14px;font-weight:650;color:var(--green);background:#d9efe6;padding:5px 14px;border-radius:30px}
+  section,details{padding:24px;border:1px solid var(--line);border-radius:18px;background:white}
+  h1,h2,h3,p,ol{margin:0}
+  h1{font-size:clamp(26px,4vw,36px);line-height:1.25}
+  h2,summary{font-size:20px;line-height:1.4;font-weight:750}
+  h3{font-size:16px;margin:12px 0 4px;color:var(--green)}
+  .hero{background:#102e2b;color:white;border:0;padding:27px}
+  .hero p{color:#c9e5db;margin-top:8px}
+  .hero .tag{font-variant-numeric:tabular-nums;background:#91f1c2;color:#103d31}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .grid,details,.foot{margin-top:18px}
+  summary{cursor:pointer;color:var(--green);min-height:32px}
+  details{padding-block:17px}
+  details p{margin-top:10px}
+  ol{padding-left:1.5em}
+  li{margin:7px 0}
+  .hint,small{display:block;color:var(--sub);font-size:14px;line-height:1.55}
+  .hint{margin:6px 0 14px}
+  a{color:var(--green);font-weight:700;text-underline-offset:3px}
+  .pair{display:grid;grid-template-columns:minmax(0,1fr) 78px 78px;gap:10px;align-items:center;
+    border-bottom:1px solid var(--line);padding:7px 0}
+  .pair:last-child{border:0}
+  .pair b{font-size:14px;text-align:center}
+  .pair span{font-size:15px;font-weight:600}
+  input,button{font:inherit;color:inherit;min-height:44px;border:1px solid #95afa7;border-radius:10px;background:white}
+  input{min-width:0;width:100%;padding:4px;text-align:center;font-weight:650;font-variant-numeric:tabular-nums}
+  input[aria-invalid=true]{border:2px solid #ac351a;background:#fff1ec}
+  button{cursor:pointer;font-weight:650;padding:7px 15px}
+  button:hover{background:#e2f5eb}
+  button.primary{color:white;background:var(--green);border-color:var(--green)}
+  button.primary:hover{background:#104d3d}
+  button:disabled{opacity:.5;cursor:default}
+  :focus-visible{outline:3px solid #1175b4;outline-offset:2px}
+  [hidden]{display:none!important}
+  .metric{margin:18px 0}
+  .metric b{font-size:16px;font-variant-numeric:tabular-nums}
+  .meter{height:12px;margin-top:6px;border-radius:9px;background:#e8efec;overflow:hidden}
+  .meter i{display:block;height:100%;background:#098264;border-radius:inherit}
+  .metric:last-child i{background:#236b89}
+  .note{background:#e8f5ee;border-radius:12px;padding:14px;margin:15px 0;font-weight:600}
+  #notice{min-height:25px;color:var(--green);margin-top:8px}
+  #invalid{margin:14px 0;color:#942911;font-weight:700}
+  .actions{justify-content:flex-start}
+  .actions button:last-child{margin-left:auto}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  @media(max-width:520px){
+    body{font-size:15px}main{padding:16px 10px 24px}section,details,.hero{padding:16px}
+    .grid,details,.foot{margin-top:12px;gap:12px}.pair{grid-template-columns:minmax(0,1fr) 62px 62px;gap:5px}
+    .pair span,.hint,small{font-size:14px}.actions{display:grid;grid-template-columns:1fr 1fr}
+    .actions button:last-child{margin:0}button{padding-inline:6px}.tag{padding:4px 9px}
+  }
+  @media print{
+    body{background:white;color:black;font-size:12px}main{padding:0}details,.foot{display:none}
+    .grid{grid-template-columns:1fr 1fr;gap:10px}section,.hero{padding:12px}
+    .hero,.hero p,.tag{color:black;background:white}.pair{grid-template-columns:1fr 50px 50px}
+    input{border:none;min-height:24px}.meter{print-color-adjust:exact}
+  }
+</style>
+<main>
+  <header><span class="brand">FIT STUDIO</span><span class="tag">主持人用 · 离线统计</span></header>
+  <section class="hero">
+    <div class="row"><h1>首组体验观察表</h1><span class="tag" id="sample">尚未录入</span></div>
+    <p>邀请 5–8 位同学试用。先征得同意，每人只走一条路径。全程使用示例数据，无需实际运动。</p>
+  </section>
+  <details>
+    <summary>如何主持一场试用</summary>
+    <h3>开始前，请向参与者说明</h3>
+    <p>我们想知道从打开页面到记完第一组，哪些操作容易让人卡住。我们只统计人数，不记姓名和训练内容。你可以随时停止。愿意让我们匿名统计这次操作结果吗？</p>
+    <ol>
+      <li>获得同意后，使用全新的临时浏览窗口打开
+        <a href="https://easitor.github.io/Fit_studio/" target="_blank" rel="noopener noreferrer">Fit Studio 本机版</a>。
+        如已有个人记录，请换空白访客环境，不清除原有数据。先让参与者自行探索，不展示操作视频。</li>
+      <li>给出任务「选一节今天或更早的示例课，查看第一个动作怎么做，模拟记一组，再找到这节课的成绩卡。」
+        宿舍组找最近的周四，篮球组找本周一的力量课。若今天是周一至周三，宿舍组可点周历左箭头选上周四。只用虚拟数值，勿输入个人信息。</li>
+      <li>记录最远到达的步骤。参与者卡住时，先问「你本来打算点哪里？」再按需提示。记组以看到已保存并在首页确认组数为准。误记后撤销重试仍算一人。</li>
+      <li>时间允许时，试试撤销、继续训练和切换两种成绩卡。只需预览，勿发送。关闭临时窗口，检查未保留真实资料。</li>
+      <li>次周只接受自愿反馈「试用后的第 7–13 天里，有没有再次打开 Fit Studio？」只统计首次已记组者，每人一次。请同学自行说明原来的试用组别，不做用户追踪。</li>
+    </ol>
+    <p>可用的招募文字　「我们在试用一个中文训练记录工具，想请常在宿舍短训或打篮球的同学用几分钟模拟记一组。无需注册、运动或发朋友圈。自愿参加，随时可以退出。」</p>
+  </details>
+  <div class="grid">
+    <section>
+      <h2>两条体验路径</h2>
+      <p class="hint">填累计人数，空白按 0 处理。只统计同意参与的人。完成后先保存进度，次周再载入补填。</p>
+      <div id="fields"></div>
+      <p id="invalid" role="alert" hidden></p>
+    </section>
+    <section aria-labelledby="reportTitle">
+      <h2 id="reportTitle">从打开到回访</h2>
+      <p class="hint">条形长度表示各步人数占试用人数的比例。右侧数字按上一步人数计算。</p>
+      <div id="metrics"></div>
+      <p class="note" id="finding" role="status">填入观察人数后，这里会显示首轮卡点。</p>
+      <h3>次周反馈</h3>
+      <p id="followup">尚无已完成首组的参与者。</p>
+      <p class="hint">未反馈者单列。回访人数仅代表主动确认，不能推断整体留存率。小样本只用于发现操作问题。</p>
+    </section>
+  </div>
+  <section class="foot">
+    <h2>保存与复盘</h2>
+    <p class="hint">本页不上传数据，也不自动保存。关闭或刷新前下载进度文件。进度文件只包含两组人数，汇总报告可以用文本编辑器打开。</p>
+    <div class="actions">
+      <button type="button" id="save" class="primary">保存进度</button>
+      <button type="button" id="load">载入进度</button>
+      <button type="button" id="export">下载汇总</button>
+      <button type="button" id="clear">清空本页</button>
+    </div>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <p id="notice" role="status"></p>
+  </section>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const tracks = ['宿舍', '篮球'];
+const fields = ['同意试用', '打开页面', '开始训练', '完成首组', '次周确认回访', '次周确认未回访'];
+const notes = ['每人归入一组', '看到可操作的首页或引导', '进入动作记录窗', '保存成功并核对组数', '完成首组后再次使用', '完成首组后明确未再使用'];
+const inputs = tracks.map(() => []);
+const kind = 'fit-studio-pilot-1';
+let dirty = false;
+el('fields').innerHTML = '<div class="pair"><small>统计人数</small><b>宿舍</b><b>篮球</b></div>';
+fields.forEach((label, step) => {
+  const row = document.createElement('div');
+  row.className = 'pair';
+  row.innerHTML = '<div><span>' + label + '</span><small>' + notes[step] + '</small></div>';
+  tracks.forEach((track, group) => {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.max = '999';
+    input.inputMode = 'numeric';
+    input.placeholder = '0';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', track + '组' + label + '人数');
+    input.oninput = () => { dirty = true; el('notice').textContent = ''; render(); };
+    row.append(input);
+    inputs[group].push(input);
+  });
+  el('fields').append(row);
+});
+function read() {
+  return inputs.map(group => group.map(input => input.validity.badInput ? NaN : Number(input.value)));
+}
+function validate(groups) {
+  if (!Array.isArray(groups) || groups.length !== 2) return { error: '分组数量不符。' };
+  for (const [g, counts] of groups.entries()) {
+    if (!Array.isArray(counts) || counts.length !== fields.length) return { error: '统计步骤不完整。' };
+    for (const [i, n] of counts.entries()) {
+      const bad = message => ({ error: tracks[g] + '组的「' + fields[i] + '」' + message, input: inputs[g][i] });
+      if (!Number.isInteger(n) || n < 0 || n > 999) return bad('请填 0–999 的整数。');
+      if (i && i < 5 && n > counts[i - 1]) return bad('不能多于「' + fields[i - 1] + '」。');
+      if (i === 5 && counts[4] + n > counts[3]) return bad('与回访人数之和超过完成首组的人数。');
+    }
+  }
+  return {};
+}
+function ratio(total, i) {
+  const n = total[i], base = total[i - 1];
+  if (!base) return '—';
+  if (i === 4 && !n && !total[5]) return '待反馈';
+  return n + ' / ' + base + ' · ' + Math.round(100 * n / base) + '%';
+}
+function render() {
+  const groups = read(), {error, input} = validate(groups);
+  for (const field of inputs.flat()) field.setAttribute('aria-invalid', String(input === field));
+  const total = fields.map((_, i) => groups[0][i] + groups[1][i]);
+  el('invalid').hidden = !error;
+  el('invalid').textContent = error || '';
+  el('save').disabled = el('export').disabled = !!error || !total[0];
+  el('metrics').replaceChildren();
+  el('sample').textContent = error ? '待核对' : total[0] ? '共 ' + total[0] + ' 人' : '尚未录入';
+  el('finding').textContent = error ? '请先更正人数，再查看统计。' : '填入观察人数后，这里会显示首轮卡点。';
+  el('followup').textContent = error ? '等待核对' : '尚无已完成首组的参与者。';
+  if (error) return;
+  for (let i = 1; i <= 4; i++) {
+    const metric = document.createElement('div');
+    metric.className = 'metric';
+    const value = ratio(total, i);
+    const width = total[0] ? 100 * total[i] / total[0] : 0;
+    metric.innerHTML = '<div class="row"><span>' + fields[i] + '</span><b>' + value + '</b></div>' +
+      '<div class="meter" aria-hidden="true"><i style="width:' + width + '%"></i></div>';
+    el('metrics').append(metric);
+  }
+  if (!total[0]) return;
+  const losses = [1,2,3].map(i => total[i - 1] - total[i]);
+  const largest = Math.max(...losses);
+  const steps = losses.flatMap((n, i) => n === largest ? [fields[i] + ' → ' + fields[i + 1]] : []);
+  el('finding').textContent = largest ? '首轮人数减少最多的环节为 ' + steps.join('、') +
+    (steps.length > 1 ? '，各减少 ' : '，减少 ') + largest + ' 人。'
+    : '所有已录入的参与者都完成了首组。';
+  if (total[3]) el('followup').textContent = '确认回访 ' + total[4] + ' 人，确认未回访 ' + total[5] +
+    ' 人，未反馈 ' + (total[3] - total[4] - total[5]) + ' 人。';
+}
+function download(name, body, mime) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([body], {type:mime}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+el('save').onclick = () => {
+  download('Fit-Studio-试点进度.json', JSON.stringify({kind, groups:read()}), 'application/json');
+  dirty = false;
+  el('notice').textContent = '已请求下载，请确认进度文件已保存在设备上。';
+};
+el('export').onclick = () => {
+  const groups = read(), total = fields.map((_, i) => groups[0][i] + groups[1][i]);
+  const lines = ['# Fit Studio 首组体验汇总', '', '| 步骤 | 宿舍 | 篮球 | 合计 | 相对上一步 |', '|---|---:|---:|---:|---|'];
+  fields.forEach((field, i) => lines.push('| ' + [field, groups[0][i], groups[1][i], total[i],
+    i && i <= 4 ? ratio(total, i) : '—'].join(' | ') + ' |'));
+  lines.push('', el('finding').textContent, '', el('followup').textContent, '',
+    '次周回访按首次试用后第 7–13 天自愿反馈统计，分母为完成首组人数。未反馈结果未知。小样本仅用于发现操作问题。');
+  download('Fit-Studio-试点汇总.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+};
+function fill(groups) {
+  inputs.forEach((group, g) => group.forEach((field, i) => { field.value = groups?.[g][i] || ''; }));
+  dirty = false;
+  render();
+}
+el('load').onclick = () => el('file').click();
+el('file').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 4096) throw Error();
+    const data = JSON.parse(await file.text());
+    if (data.kind !== kind || Object.keys(data).length !== 2 || validate(data.groups).error) throw Error();
+    if (inputs.flat().some(f => f.value) && !confirm('用文件中的人数替换本页数据？')) return;
+    fill(data.groups);
+    el('notice').textContent = '已载入进度，可以补填次周反馈。';
+  } catch {
+    el('notice').textContent = '无法载入。请使用本表下载的进度文件，当前人数已保留。';
+  }
+};
+el('clear').onclick = () => {
+  if (!confirm('清空本页统计？之前下载的文件仍会保留。')) return;
+  fill();
+  el('notice').textContent = '本页已清空。';
+};
+window.addEventListener('beforeunload', e => {
+  if (dirty) { e.preventDefault(); e.returnValue = true; }
+});
+render();
+</script>
+</html>
