@@ -9,6 +9,7 @@ const Sync = (() => {
   const PKEY = 'fitstudio_profiles';
   const DKEY = 'fitstudio_device_seed_v3';
   let cfg = null, notice = '';
+  let capacity = '', blocked = 0;
   try { cfg = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { cfg = null; }
   let dirty = false, lastSync = 0, pulling = false, pushing = false, status = 'idle', onChange = null;
   let pushTimer = null, pollTimer = null;
@@ -56,6 +57,7 @@ const Sync = (() => {
     if (!currentSpace(space)) return;
     pushing = space;
     dirty = false; /* 等待期间的新保存必须保留到下一次推送 */
+    let largest = null, skipped = 0;
     try {
       for (const p of reg.list) {
         if (p.cloud) continue;
@@ -63,13 +65,28 @@ const Sync = (() => {
         if (!data) continue;
         const issue = Backup.storeIssue(data);
         if (issue) throw new Error('本机档案格式有误 · ' + issue);
-        await api(`/spaces/${cfg.code}/profiles/${encodeURIComponent(pidOf(p.id))}`, {
-          method: 'PUT',
-          body: JSON.stringify({ name: p.name, kind: p.kind, owner: cfg.nickname, data, updatedAt: Date.now() })
-        });
+        const body = JSON.stringify({ name: p.name, kind: p.kind, owner: cfg.nickname, data, updatedAt: Date.now() });
+        const size = Backup.syncCapacity(body);
+        if (!largest || size.bytes > largest.bytes) largest = size;
+        if (size.blocked) { skipped++; continue; }
+        try {
+          await api(`/spaces/${cfg.code}/profiles/${encodeURIComponent(pidOf(p.id))}`, { method: 'PUT', body });
+        } catch (error) {
+          if (error.status !== 413) throw error;
+          skipped++;
+        }
         if (!currentSpace(space)) return;
       }
-      lastSync = Date.now(); status = 'ok';
+      blocked = skipped;
+      const message = skipped ? '伙伴空间有 ' + skipped + ' 个档案超限未上传' :
+        largest?.detail ? '伙伴空间单档案接近上限' : '';
+      const next = message + (largest?.detail ? ' · 最大请求 ' + largest.detail : '');
+      status = skipped ? 'oversize' : 'ok';
+      if (!skipped) lastSync = Date.now();
+      if (capacity !== next) {
+        capacity = next;
+        if (onChange) onChange('capacity');
+      }
     } catch (e) {
       if (!currentSpace(space)) return;
       dirty = true; /* 推送失败保留脏标记，下次轮询重试 */
@@ -124,7 +141,7 @@ const Sync = (() => {
         Backup.commit(localStorage, entries);
         if (onChange) onChange(activeUpdated ? 'update' : 'profiles');
       }
-      lastSync = Date.now(); status = 'ok';
+      lastSync = Date.now(); status = blocked ? 'oversize' : 'ok';
     } catch (e) {
       if (!currentSpace(space)) return;
       status = e.status === 503 ? 'unavailable' : (e.status === 404 ? 'bad-space' : e.status === 401 ? 'reauth' : 'error');
@@ -136,6 +153,7 @@ const Sync = (() => {
 
   /* 清掉失效配置与只读云档案，但保留本机档案与训练数据 */
   function dropCfg(msg, type) {
+    capacity = ''; blocked = 0;
     cfg = null; dirty = false; lastSync = 0; localStorage.removeItem(KEY);
     clearTimeout(pushTimer); clearInterval(pollTimer); pollTimer = null;
     notice = msg || '';
@@ -225,6 +243,7 @@ const Sync = (() => {
     get lastSync() { return lastSync; },
     get status() { return status; },
     get probe() { return probe; },
-    get notice() { return notice; }
+    get notice() { return notice; },
+    get capacity() { return capacity; }
   };
 })();

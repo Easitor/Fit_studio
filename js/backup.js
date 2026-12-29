@@ -1,6 +1,15 @@
 'use strict';
 
 const Backup = (() => {
+  const syncLimit = 4_000_000;
+  // Measure the serialized request including metadata, not JS character count or file size.
+  function syncCapacity(body) {
+    const bytes = new TextEncoder().encode(body).length;
+    const blocked = bytes > syncLimit;
+    const warning = bytes >= syncLimit * 0.8;
+    const detail = warning ? bytes.toLocaleString('zh-CN') + ' / ' + syncLimit.toLocaleString('zh-CN') + ' 字节' : '';
+    return { bytes, blocked, detail };
+  }
   const preferences = ['fitstudio_vibe_v1', 'fitstudio_guide_v1', 'fitstudio_page_v1', 'fitstudio_ioshint_v1'];
   const validProfile = p => p && !p.cloud && typeof p.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(p.id) &&
     typeof p.name === 'string' && !Object.hasOwn(Object.prototype, p.id);
@@ -160,7 +169,7 @@ const Backup = (() => {
     }
   }
   return { collect, valid, validStore, validProfile, backupIssue, storeIssue, accountIssue, preferences, commit,
-    normalizeBackup, setsCSV };
+    normalizeBackup, setsCSV, syncLimit, syncCapacity };
 })();
 
 // Node 服务端复用相同的文档校验，不加载浏览器或读写存储。

@@ -10,6 +10,7 @@ const Account = (() => {
   const baseKey = prefix + 'sync-base';
   const recoveryKey = prefix + 'sync-recovery';
   let pending = null;
+  let capacity = '';
   let status = '', busy = null, timer = null, notify = () => {};
   let features = { staticSite };
   const scoped = /^fitstudio_(v1|profiles|data_.+|preimport_v1|lastexport_v1)(:bak)?$/;
@@ -136,10 +137,13 @@ const Account = (() => {
   }
 
   async function api(path, method = 'GET', value) {
+    return request(path, method, JSON.stringify(value));
+  }
+  async function request(path, method, body) {
     if (staticSite) throw new Error('网页版仅支持本机训练。');
     const result = await fetch('/api/' + path, {
       method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-      body: value === undefined ? undefined : JSON.stringify(value), signal: AbortSignal.timeout(35000)
+      body, signal: AbortSignal.timeout(35000)
     });
     const data = await result.json().catch(() => ({}));
     if (!result.ok) throw Object.assign(new Error(data.message || '连接暂时不可用。'), { status: result.status });
@@ -185,7 +189,7 @@ const Account = (() => {
       const conflicts = [];
       const preferCloud = action === 'cloud';
       let merged = mergeAccount(previous, sent, remote, conflicts, preferCloud);
-      let priorRecovery, checkpoint;
+      let priorRecovery, checkpoint, alternate;
       if (action === 'undo') {
         const saved = read(recoveryKey);
         if (!saved || saved.revision !== latest.revision || base?.revision !== latest.revision ||
@@ -201,26 +205,38 @@ const Account = (() => {
           return;
         }
         checked(merged);
-        const alternate = checked(mergeAccount(previous, sent, remote, null, !preferCloud));
-        // 在发送前保留另一种合并结果。存储不足时不得提交选择。
-        priorRecovery = disk.getItem(recoveryKey);
-        checkpoint = JSON.stringify({
-          expected: merged, alternate, revision: latest.revision + (equal(merged, remote) ? 0 : 1)
-        });
-        disk.setItem(recoveryKey, checkpoint);
+        alternate = checked(mergeAccount(previous, sent, remote, null, !preferCloud));
       } else if (action) {
         pending = null;
         throw new Error('冲突已变化，请重新同步。');
       }
       checked(merged);
+      const changed = !equal(merged, remote);
+      const body = JSON.stringify({ accountId: user.id, revision: latest.revision, document: merged });
+      const size = Backup.syncCapacity(body);
+      capacity = size.detail ? (size.blocked ? '账号已超出上传上限' : '账号同步接近上限') + ' · ' + size.detail : '';
+      if (size.blocked && changed) {
+        capacity = '账号同步超限，修改未上传 · ' + size.detail;
+        throw Object.assign(new Error(capacity), { status: 413 });
+      }
+      // 容量预检通过后才替换冲突备用版本。
+      if (alternate) {
+        priorRecovery = disk.getItem(recoveryKey);
+        checkpoint = JSON.stringify({ expected: merged, alternate, revision: latest.revision + Number(changed) });
+        disk.setItem(recoveryKey, checkpoint);
+      }
       let confirmed = latest;
-      if (!equal(merged, remote)) {
-        try { confirmed = await api('account/data', 'PUT', { accountId: user.id, revision: latest.revision, document: merged }); }
+      if (changed) {
+        try { confirmed = await request('account/data', 'PUT', body); }
         catch (error) {
-          if (error.status !== 409) throw error;
+          if (error.status !== 409 && error.status !== 413) throw error;
           if (checkpoint && disk.getItem(recoveryKey) === checkpoint) {
             if (priorRecovery === null) disk.removeItem(recoveryKey);
             else disk.setItem(recoveryKey, priorRecovery);
+          }
+          if (error.status === 413) {
+            capacity = '服务端拒绝了过大的账号数据，修改未上传';
+            throw Object.assign(new Error(capacity), { status: 413 });
           }
           if (action === 'undo') throw new Error('云端已有新改动，请重新同步并核对备用版本。');
           action = null;
@@ -382,6 +398,7 @@ const Account = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
   return { storage, init, signIn, logout, sync, api, recoveryBackup, clearRecovery,
+    get capacity() { return capacity; },
     get syncing() { return !!busy; },
     get conflicts() { return pending?.conflicts; },
     get hasRecovery() { return !!user && disk.getItem(recoveryKey) !== null; },
