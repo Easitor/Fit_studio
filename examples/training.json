@@ -1,0 +1,17 @@
+{
+  "app": "fit-studio",
+  "version": 1,
+  "scope": "profile",
+  "profiles": { "active": "sample", "list": [{ "id": "sample", "name": "Demo", "kind": "custom" }] },
+  "data": {
+    "sample": {
+      "logs": [
+        { "d": "2026-01-05", "id": "goblet-squat", "sets": [
+          { "w": 12.5, "r": 8, "unit": "次", "rpe": 7 },
+          { "w": 12.5, "r": 6, "unit": "次", "rpe": 0 }
+        ] },
+        { "d": "2026-01-05", "id": "plank", "sets": [{ "w": 0, "r": 25, "unit": "秒" }] }
+      ]
+    }
+  }
+}

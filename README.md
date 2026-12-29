@@ -1,5 +1,7 @@
 # Fit Studio · 健身焚诀
 
+[English quick start & contributions](docs/ENGLISH.md) · [训练组 CSV / CSV specification](docs/SET_CSV.md) · [维护与发布](docs/MAINTENANCE.md)
+
 [![CI](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Easitor/Fit_studio/actions/workflows/ci.yml)
 
 **[打开 Fit Studio 云同步版](https://easitor-fit-studio.azurewebsites.net/)** · [打开本机版](https://easitor.github.io/Fit_studio/) · [上次打包版本 1.1.1](https://github.com/Easitor/Fit_studio/releases/tag/v1.1.1)
@@ -74,6 +76,18 @@ Fit Studio 是一个中文健身 PWA。两个版本首次完整加载后都支�
 **导入与同步**　若提示「logs 第 2 条」，表示档案中第 2 条训练记录未通过检查。保留原文件和设备副本，先核对日期、动作标识、组内数值与单位。确认资料来自可信来源后，用副本修正并重新导入。遇到同步暂停时请先导出，不要清除站点数据。
 
 还包括热身组、配重、恢复、伤病调整、运动日、器械教学、动作替换、周期复盘及饮食模板。43 个动作各有三个视角和两个姿势，支持暂停、拖动和变速。默认显示连续关节示意。先用 0.5× 慢放观察轨迹，再点高亮栏中的动作阶段停看，拖动进度或切换三视角 AI 分解图对照。动作轨迹为教学近似，未经逐帧专业校验。[查看手机端示范](docs/images/motion.png)。训练、营养和伤病内容仅作记录和参考，不替代专业评估。
+
+## 离线导出训练组
+
+打开「数据记录 → 数据备份 → 导出训练组 CSV」，用表格工具按日期、动作和单位分析当前档案。文件只含正式组，仍有个人训练信息，请妥善保存。换机或恢复档案请导出 JSON。
+
+其他开源工具可直接使用 [Node 转换器](tools/export-sets.cjs)，无需启动服务或安装依赖。在仓库根目录运行下面的命令，用[虚构样本](examples/training.json)查看三条记录。
+
+```sh
+node tools/export-sets.cjs examples/training.json
+```
+
+[字段、缺失值和多档案处理](docs/SET_CSV.md) · [校验及转换源码](js/backup.js)
 
 ## 本地开发
 
@@ -168,7 +182,7 @@ services:
 - 保留旧压缩包、服务配置和库快照。每台设备先导出。保持原域名、协议、端口才能沿用同源存储。跨站迁移用 JSON。全量导入会替换档案列表，单档案按 ID 合并覆盖。仅导入可信备份。
 - 个人账号沿用原表及存储键。新浏览器直接登录。首次注册时可勾选合并设备访客记录。多端使用同一账号时先确认第一台已同步。退出后浏览器仍有离线副本。
 - 伙伴空间协议为 3，新建和加入改用设备随机种子。保持原有独立强 SYNC_SECRET 时，原签名令牌仍可用。若曾使用匿名密钥作后备，必须新设随机密钥。重新加入会生成新设备标识，可能产生并列档案，无法自动恢复原创建者权限。先在隔离副本确认历史归属与管理员处置方案，保留旧行，禁止直接覆盖上线。
-- 更新后确认缓存 fitstudio-v41。回滚时切回备份代码和对应配置，重新发布带新缓存标识的静态资源。先核对变更期间新增记录，再决定如何合并，避免用旧库覆盖当前数据。
+- 更新后确认缓存 fitstudio-v42。回滚时切回备份代码和对应配置，重新发布带新缓存标识的静态资源。先核对变更期间新增记录，再决定如何合并，避免用旧库覆盖当前数据。
 
 ## 常见问题
 

@@ -645,7 +645,8 @@ async function main() {
     assert.equal(await page.textContent('#sideWeight'), '75.5');
     const legacy = { app: 'fitstudio', entries: [{
       profile: { id: 'me', name: '示例', kind: 'me' },
-      data: { bw: [{ d: '2026-01-01', v: 73 }], logs: [{ d: '2026-01-01', id: 'plank' }] }
+      data: { bw: [{ d: '2026-01-01', v: 73 }], logs: [{ d: '2026-01-01', id: 'plank',
+        sets: [{ w:0, r:25, unit:'秒' }], pain:true }] }
     }] };
     page.once('dialog', dialog => dialog.accept());
     await page.setInputFiles('#importFile', { name: 'legacy.json', mimeType: 'application/json',
@@ -655,6 +656,19 @@ async function main() {
     await page.click('#toast .toast-act');
     assert.equal(await page.textContent('#sideWeight'), '75.5');
     console.log('PASS JSON and legacy backup import and undo');
+    const portable = await open(390, 844, true);
+    portable.once('dialog', dialog => dialog.accept());
+    await portable.setInputFiles('#importFile', { name: 'legacy.json', mimeType:'application/json',
+      buffer: Buffer.from(JSON.stringify(legacy)) });
+    await portable.waitForSelector('#page-track.active');
+    await portable.context().setOffline(true);
+    const backupCard = portable.locator('.backup-card');
+    assert.ok(await backupCard.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const [csv] = await Promise.all([portable.waitForEvent('download'), portable.click('#btnExportSets')]);
+    assert.equal(fs.readFileSync(await csv.path(), 'utf8'),
+      'date,exercise_id,set_index,weight_kg,amount,unit,rpe\r\n2026-01-01,plank,1,0,25,seconds,\r\n');
+    await portable.context().close();
+    console.log('PASS mobile offline CSV download after legacy import');
     await page.evaluate(() => {
       const profiles = JSON.parse(localStorage.getItem('fitstudio_profiles'));
       profiles.list.find(p => p.id === 'me').name = '我';

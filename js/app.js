@@ -1618,12 +1618,22 @@
    * 导出：全量（btnExport）/ 单档案（btnExportCur），统一 fit-studio 格式；
    * 导入：见下方 importFile，兼容旧版 fitstudio entries 格式，导入前自动留快照可撤销。 */
   function download(name, obj) {
-    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    const blob = obj instanceof Blob ? obj : new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
+  $('btnExportSets').onclick = () => {
+    if (activeProfile().cloud) { toast('仅可导出自己的训练组'); return; }
+    try {
+      const csv = Backup.setsCSV(store);
+      const count = csv.split('\r\n').length - 2;
+      if (!count) { toast('当前档案还没有已记录的正式组'); return; }
+      download(`fitstudio-sets-${todayISO}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      toast(`已导出 ${count} 组，CSV 仅供分析。恢复档案请用 JSON 备份。`);
+    } catch { toast('导出失败，请核对档案数据后重试。'); }
+  };
   $('btnExportCur').onclick = () => {
     const p = activeProfile();
     if (p.cloud) { toast('云档案以对方设备为准，请在对方设备上导出'); return; }
@@ -4118,12 +4128,7 @@
     let bak;
     try { bak = JSON.parse(await f.text()); } catch (err) { toast('文件不是有效 JSON，未导入'); return; }
     /* 兼容旧版 {app:'fitstudio', entries:[{profile,data}]}：转成合并导入 */
-    if (bak && bak.app === 'fitstudio' && Array.isArray(bak.entries)) {
-      const list = bak.entries.map(en => en?.profile).filter(p => p && p.id);
-      const data = {};
-      for (const en of bak.entries) if (Backup.validProfile(en?.profile) && en.data) data[en.profile.id] = en.data;
-      bak = { app: 'fit-studio', version: 1, scope: 'merge', profiles: { active: (list[0] || {}).id, list }, data };
-    }
+    bak = Backup.normalizeBackup(bak);
     if (!bak || bak.app !== 'fit-studio' || !bak.profiles || !Array.isArray(bak.profiles.list) || !bak.data || typeof bak.data !== 'object') {
       toast('不是 Fit Studio 备份文件，未导入'); return;
     }

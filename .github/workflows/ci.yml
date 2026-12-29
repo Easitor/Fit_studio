@@ -20,6 +20,17 @@ jobs:
       - run: npm test
       - run: node tests/release.cjs
       - run: npm run check:release
+      - name: Verify committed packages and run the standalone exporter
+        if: matrix.node == '24'
+        run: |
+          npm run pack:release
+          cd "dist/$(git rev-parse HEAD)"
+          sha256sum --check SHA256SUMS
+          unzip -q 'fit-studio-exporter-*.zip' -d exporter
+          cd exporter
+          node tools/export-sets.cjs examples/training.json --out sets.csv
+          test "$(wc -l < sets.csv)" -eq 4
+          grep -F 'plank,1,0,25,seconds,' sets.csv
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15

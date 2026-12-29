@@ -3,6 +3,7 @@
 !.env.example
 node_modules/
 coverage/
+dist/
 *.sqlite*
 *.db*
 *.pem
@@ -10,6 +11,7 @@ coverage/
 *.log
 *.zip
 fitstudio-*.json
+fitstudio-*.csv
 .DS_Store
 Thumbs.db
 .idea/

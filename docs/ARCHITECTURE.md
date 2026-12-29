@@ -15,7 +15,7 @@
 |server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
 |account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
 |advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
-|manifest.json、sw.js|应用图标和启动设置。预缓存 v41 共 64 项，导航联网优先，离线回退首页。API 不缓存|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v42 共 64 项，导航联网优先，离线回退首页。API 不缓存|
 |js/pilot.js、pilot-server.js|可选试点。独立于账号与训练备份。单实例 Azure 使用 /home/data/fit-studio-pilot.sqlite，其他环境默认禁用，开发测试用 FIT_PILOT_FILE 指向独立文件或 :memory:。最多同时保留 200 行。GET /api/pilot 只返回汇总，POST 仅接收试点随机码和事件名|
 
 ## GitHub Pages 网页版

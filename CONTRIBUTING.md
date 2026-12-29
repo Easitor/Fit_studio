@@ -1,5 +1,7 @@
 # 贡献指南
 
+[English contributor guide](docs/ENGLISH.md) · [分流、回归与发布](docs/MAINTENANCE.md)
+
 1. 阅读 [README](README.md) 和 [架构清单](docs/ARCHITECTURE.md)。在个人副本或独立分支工作。使用 Node 22.13+ 和合成档案，勿使用生产数据库。
 2. 运行 `npm test` 建立基线。按功能提交小改动，沿用各模块缩进、经典脚本顺序及 CommonJS 服务端。新增依赖说明用途、许可、离线影响和替代方案。
 3. 保持 fitstudio 数据键、旧记录和备份读取兼容。数据库变更先写适用范围、备份、迁移和回滚方案。模型接入实现 propose 接口，密钥留在服务端。
@@ -18,5 +20,6 @@
 |存储、断网、迟到响应|tests/sync.cjs，使用可控请求与内存键值表|
 |身份、API、空间|tests/accounts.cjs、api.cjs、spaces.cjs，通过 tests/run.cjs 注入隔离配置|
 |手机与 PWA|tests/browser.cjs、tests/updates.cjs，按 [测试报告](docs/TEST_REPORT.md) 设置临时工具|
+|训练组 CSV|用 examples/training.json 复现，tests/export-sets.cjs 检查字段、档案隔离、单位和旧备份。改格式前请说明下游兼容策略|
 
 提交前运行 `npm test`、`node tests/release.cjs`、`npm run check:release`。CI 的 core 矩阵和 browser 均会在失败时令工作流失败。分支保护由维护者另设。浏览器工具不加入运行依赖。需要首次任务可从 [路线图](docs/ENGINEERING_ROADMAP.md) 选一个验收点，先说明复现条件和预期行为。
