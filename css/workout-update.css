@@ -332,3 +332,20 @@
   .demo-box .modal-stage canvas{height:clamp(155px,34dvh,220px)}
 }
 .immersive:has(#restTimer:not([hidden])) #workClock [role=timer]{font-size:1.35rem}
+.pilot-entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 12px;margin:-5px 0 7px}
+.pilot-entry a,.pilot-entry button,#pilotDialog a{color:var(--green2);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.pilot-entry button,.pilot-entry a{padding:10px 0;min-height:42px;background:none;border:0;cursor:pointer}
+.pilot-entry a{color:#bfced8}
+#pilotDialog{margin:auto;width:min(94vw,520px);max-height:90dvh;overflow:auto;padding:20px;border:1px solid var(--line2);border-radius:18px;background:#101c23;color:var(--txt);font-size:15px;line-height:1.65}
+#pilotDialog::backdrop{background:#03080ccf}
+#pilotDialog form{float:right;margin-left:8px}
+#pilotDialog h2{font-size:19px;padding:5px 0}
+#pilotDialog p{margin:12px 0;color:#c5d2db}
+#pilotOptions{border-top:1px solid var(--line2)}
+#pilotConsent:not([hidden]){display:block;padding:10px 0 16px;cursor:pointer}
+#pilotAdult{width:18px;height:18px;vertical-align:middle;accent-color:var(--green)}
+#pilotStatus{color:var(--green2);margin-bottom:0}
+#pilotJoin:disabled{opacity:.55}
+#pilotReport{margin-top:16px;padding-top:12px;border-top:1px solid var(--line2);color:#bfced8}
+#pilotReport summary{cursor:pointer;color:var(--green2);font-weight:600}
+#pilotReport small{font-size:14px}
