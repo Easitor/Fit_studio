@@ -37,7 +37,8 @@ node tests/updates.cjs
 - server 包包含服务端运行文件和 Service Worker 资源清单指定的网页文件。解压后执行 `node server.js`。新建数据库、自托管配置与迁移请看[部署清单](DEPLOYMENT_CHECKLIST.md)。
 - exporter 包只包含转换器、校验器、合成示例、字段说明和 MIT 许可，解压后照[示例](SET_CSV.md)运行。
 - 两个包逐项核对归档路径，SHA256SUMS 记录本次构建的哈希。Linux 在输出目录运行 `sha256sum --check SHA256SUMS`。Windows 使用 `Get-FileHash -Algorithm SHA256 *.zip` 对照清单。哈希用于文件完整性核对，来源仍需核实。
-- CI 在 Node 24 上解压独立转换器并核对样例输出。构建不会发布版本或部署网站。发布前核对[素材授权](../CREDITS.md)、版本、变更日志、回滚包与数据迁移条件。部署后分别检查静态版和云版。第三方复核状态以[逐项清单](PROFESSIONAL_REVIEW.md)为准。
+- CI 在 Node 24 上将两个包解压到源码树外。先启动服务端，核对可选服务默认关闭，并逐个比对网页响应与包内资源。随后单独运行转换器，核对样例输出。可在仓库根目录运行 `node tests/package.cjs 解压后的服务端目录` 复现服务端检查。只对可信的本项目构建执行该命令。
+- 构建不会发布版本或部署网站。发布前核对[素材授权](../CREDITS.md)、版本、变更日志、回滚包与数据迁移条件。部署后分别检查静态版和云版。第三方复核状态以[逐项清单](PROFESSIONAL_REVIEW.md)为准。
 
 ## 使用证据
 

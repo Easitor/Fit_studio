@@ -100,7 +100,7 @@ npm test
 
 核心测试也可直接运行 `node tests/run.cjs`。每次使用随机本机端口、内存 SQLite 和模拟上游。本地可单独运行浏览器测试，CI 要求 Chromium 任务通过。复现命令见 [测试报告](docs/TEST_REPORT.md)。目录、接口和存储模型见 [架构说明](docs/ARCHITECTURE.md)。选取贡献任务请看 [工程路线图](docs/ENGINEERING_ROADMAP.md)。
 
-发布前在干净的源码目录运行 `npm run check:release`。它按文件和行号列出仓库及邮箱占位符、错误缓存号和已删除文档的引用。发现问题时退出码为 1。它独立于 `npm test`，不修改文件，也不检查真实服务配置或密钥。
+发布前在干净的源码目录运行 `npm run check:release`。它按文件和行号列出仓库及邮箱占位符、错误缓存号和已删除文档的引用。还会核对 Markdown 行内相对链接中的文件路径和大小写，跳过外部网址和锚点。发现问题时退出码为 1。它独立于 `npm test`，不修改文件，也不检查真实服务配置或密钥。
 
 ### 启用本机账号
 

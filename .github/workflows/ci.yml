@@ -20,14 +20,17 @@ jobs:
       - run: npm test
       - run: node tests/release.cjs
       - run: npm run check:release
-      - name: Verify committed packages and run the standalone exporter
+      - name: Verify both packages outside the source tree
         if: matrix.node == '24'
         run: |
           npm run pack:release
           cd "dist/$(git rev-parse HEAD)"
           sha256sum --check SHA256SUMS
-          unzip -q 'fit-studio-exporter-*.zip' -d exporter
-          cd exporter
+          scratch="$(mktemp -d)"
+          unzip -q 'fit-studio-server-*.zip' -d "$scratch/server"
+          node "$GITHUB_WORKSPACE/tests/package.cjs" "$scratch/server"
+          unzip -q 'fit-studio-exporter-*.zip' -d "$scratch/exporter"
+          cd "$scratch/exporter"
           node tools/export-sets.cjs examples/training.json --out sets.csv
           test "$(wc -l < sets.csv)" -eq 4
           grep -F 'plank,1,0,25,seconds,' sets.csv

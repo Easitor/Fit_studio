@@ -11,3 +11,14 @@ assert.deepEqual(issues(lines.map(tokens => tokens.join(' ')).join('\r\n'), vers
   lines.flatMap((tokens, i) => tokens.map(token => [i + 1, token])));
 assert.deepEqual(issues('fitstudio-v' + version + ' ?v=' + version + ' /rest/v1 actions/checkout@v4', version), []);
 console.log('PASS release markers, removed documents, stale cache versions and clean references');
+
+const guides = new Set(['README.md','docs/a b.md','docs/images/example.png','.env.example']);
+const markdown = [
+  '[readme](../README.md#heading) [env](../.env.example) ![preview](images/example.png)',
+  '[space](a%20b.md) [site](https://example.org) [anchor](#here)',
+  '[case](../readme.md) [missing](missing.md) [bad](%zz)',
+  '```md','[code](missing-in-example.md)','```'
+].join('\r\n');
+assert.deepEqual(issues.missingLinks('docs/guide.md',markdown,guides),
+  [[3,'../readme.md'],[3,'missing.md'],[3,'%zz']]);
+console.log('PASS relative links, exact case, images, anchors and fenced examples');
