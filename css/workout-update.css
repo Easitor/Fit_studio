@@ -2,6 +2,8 @@
 .account-card form > label:not(.account-import) { display:grid; gap:5px; color:var(--muted) }
 .account-import { display:flex; align-items:center; gap:8px }
 .account-card form .note { margin:0 }
+.backup-card .session-foot{flex-wrap:wrap;gap:10px}
+.backup-card .session-foot .note{flex:1 1 240px;margin:0}
 .account-card form .session-foot, .account-card > .session-foot { justify-content:flex-start; flex-wrap:wrap }
 .account-card input:not([type=checkbox]), .advisor-settings select, .advisor-settings input, #advisorInput, .equipment-search input {
   border:1px solid var(--line2); background:#101820; border-radius:10px; color:inherit; padding:10px 12px; min-width:0;

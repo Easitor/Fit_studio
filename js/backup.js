@@ -98,6 +98,32 @@ const Backup = (() => {
   }
   const valid = backup => !backupIssue(backup);
 
+  function normalizeBackup(input) {
+    if (input?.app !== 'fitstudio' || !Array.isArray(input.entries)) return input;
+    const list = input.entries.map(item => item?.profile).filter(p => p?.id);
+    const data = Object.create(null);
+    for (const item of input.entries) {
+      if (validProfile(item?.profile) && item.data != null) data[item.profile.id] = item.data;
+    }
+    return { app: 'fit-studio', version: 1, scope: 'merge', profiles: { active: list[0]?.id, list }, data };
+  }
+
+  // CSV v1 contains only validated tokens and numbers. No user-entered labels or notes.
+  function setsCSV(doc) {
+    if (storeIssue(doc)) throw new TypeError('Invalid training data');
+    const rows = ['date,exercise_id,set_index,weight_kg,amount,unit,rpe'];
+    const units = { '次': 'reps', '次/侧': 'reps_per_side', '秒': 'seconds', '米': 'meters' };
+    for (const log of doc.logs || []) {
+      if (log.id.startsWith('-')) throw new TypeError('Unsupported exercise ID');
+      const sets = log.sets ?? [log];
+      sets.forEach((s, i) => {
+        if (!(s.r > 0)) return;
+        rows.push([log.d, log.id, i + 1, s.w ?? '', s.r, units[s.unit] ?? '', s.rpe || ''].join(','));
+      });
+    }
+    return rows.join('\r\n') + '\r\n';
+  }
+
   function collect(profiles, readStore, readRaw) {
     const list = profiles.list.filter(p => !p.cloud).map(({ id, name, kind }) => ({ id, name, kind }));
     const active = list.some(p => p.id === profiles.active) ? profiles.active : list[0]?.id;
@@ -133,7 +159,8 @@ const Backup = (() => {
       throw error;
     }
   }
-  return { collect, valid, validStore, validProfile, backupIssue, storeIssue, accountIssue, preferences, commit };
+  return { collect, valid, validStore, validProfile, backupIssue, storeIssue, accountIssue, preferences, commit,
+    normalizeBackup, setsCSV };
 })();
 
 // Node 服务端复用相同的文档校验，不加载浏览器或读写存储。
