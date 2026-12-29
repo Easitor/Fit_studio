@@ -15,7 +15,7 @@
 |server.js、config.js|静态白名单、请求边界、空间授权、服务配置和路由|
 |account-server.js|密码散列、恢复码、会话与账号文档、SQLite 迁移及 REST 适配|
 |advisor-server.js、openai-provider.js|会话、限流、同意标记、消息校验和模型调用|
-|manifest.json、sw.js|应用图标和启动设置。预缓存 v43 共 64 项，导航联网优先，离线回退首页。API 不缓存|
+|manifest.json、sw.js|应用图标和启动设置。预缓存 v44 共 64 项，导航联网优先，离线回退首页。API 不缓存|
 |js/pilot.js、pilot-server.js|可选试点。独立于账号与训练备份。单实例 Azure 使用 /home/data/fit-studio-pilot.sqlite，其他环境默认禁用，开发测试用 FIT_PILOT_FILE 指向独立文件或 :memory:。最多同时保留 200 行。GET /api/pilot 只返回汇总，POST 仅接收试点随机码和事件名|
 
 ## GitHub Pages 网页版
@@ -25,6 +25,10 @@
 ## HTTP 接口
 
 请求正文采用 JSON。账号 Cookie 仅在 /api 下使用。拒绝浏览器跨来源写入。响应中的配置状态不代表上游可达。
+
+训练数据 PUT 共用 js/backup.js 的 syncLimit。账号先合并再序列化，伙伴空间按档案分别序列化。前端用 TextEncoder 计算最终请求正文的字节数，到 80% 提醒，超过 4,000,000 字节阻止对应 PUT。服务端仍独立累计请求块长度并返回 413。账号冲突在预检通过后才保存新的恢复副本，收到 409 或 413 会在副本未被其他标签页修改时还原原副本。伙伴空间拉取成功不清除上传超限提示。
+
+本机占用按 Fit Studio 的 localStorage 键和值各 UTF-16 码元两字节估算，含各账号、伙伴缓存及备份副本。达到约 4 MB 时提醒备份。此估算不等于设备可用空间、实际浏览器配额或同步正文大小。未写入 localStorage 的内存修改仍需优先导出。
 
 |方法|路径|参数和结果|
 |---|---|---|

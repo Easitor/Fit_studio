@@ -17,7 +17,7 @@ function client(files, data, fetch) {
   const context = {
     localStorage: disk, location: { protocol: 'https:', hostname: 'localhost' },
     window: { localStorage: disk, addEventListener: (key, fn) => { listeners[key] = fn; } },
-    fetch, AbortSignal, setInterval: fn => { listeners.poll = fn; }, clearInterval() {},
+    fetch, AbortSignal, TextEncoder, setInterval: fn => { listeners.poll = fn; }, clearInterval() {},
     setTimeout: fn => { listeners.save = fn; }, clearTimeout() {}
   };
   const source = files.map(name => fs.readFileSync('js/' + name + '.js', 'utf8')).join('\n');
@@ -72,12 +72,13 @@ module.exports = async () => {
     [root + 'fitstudio_v1', JSON.stringify(local.fitstudio_v1)],
     [root + 'fitstudio_profiles', JSON.stringify(local.fitstudio_profiles)]
   ]);
-  let writes = 0, race = false;
+  let writes = 0, race = false, rejectSize = false;
   const connect = () => client(['backup','account'], shared, async (path, options) => {
     if (options.method === 'PUT') {
       const { accountId, document, revision } = JSON.parse(options.body);
       assert.equal(accountId, 'a');
       assert.equal(revision, remote.revision);
+      if (rejectSize) return Response.json({}, {status:413});
       if (race) {
         race = false;
         remote.revision++;
@@ -104,6 +105,14 @@ module.exports = async () => {
   await assert.rejects(account.sync('local'), /quota/);
   assert.equal(writes, 0);
   device.disk.setItem = put;
+  const recovery = root + 'sync-recovery';
+  shared.set(recovery,'{"prior":true}');
+  rejectSize = true;
+  await assert.rejects(account.sync('local'), /未上传/);
+  assert.equal(shared.get(recovery),'{"prior":true}');
+  assert.equal(writes,0);
+  rejectSize = false;
+  shared.delete(recovery);
   race = true;
   await account.sync('local');
   assert.equal(account.conflicts[0].remote, 73);
@@ -246,4 +255,45 @@ module.exports = async () => {
   await tick();
   assert.deepEqual(uploads, [{}, { logs: [{ d: '2026-01-01', id: 'plank' }] }]);
   console.log('PASS edits during partner upload survive debounce and retry on poll');
+
+  const oversized = {logs:[], note:'测'.repeat(1_333_334)};
+  const saved = new Map([
+    ['fitstudio_account_v1', '{"id":"a"}'],
+    [root + 'fitstudio_v1',JSON.stringify(oversized)],
+    [root + 'sync-recovery','{"previous":true}']
+  ]);
+  let puts = 0;
+  const large = client(['backup','account'],saved,async (_, opts) => {
+    if (opts.method === 'PUT') { puts++; return Response.json({}, {status:413}); }
+    return Response.json({id:'a', revision:0, document:{}});
+  }).app;
+  const prior = new Map(saved);
+  await assert.rejects(large.sync(), error => error.status === 413);
+  assert.equal(puts,0,'Oversized account must not be uploaded');
+  assert.deepEqual(saved,prior);
+  assert.match(large.capacity,/未上传/);
+  console.log('PASS account UTF-8 limit checked before network write, local data preserved');
+
+  const space = new Map([
+    ['fitstudio_sync_v1',JSON.stringify({code:'T',token:'test',deviceId:'a'})],
+    ['fitstudio_profiles',JSON.stringify({active:'me',list:[{id:'me',name:'A'},{id:'other',name:'B'}]})],
+    ['fitstudio_v1',JSON.stringify(oversized)], ['fitstudio_data_other','{}']
+  ]);
+  const sent = [];
+  const partner = client(['backup','sync'],space,async (path,opts) => {
+    if (path === '/api/ping') return Response.json({ok:true,cloud:true});
+    if (opts.method === 'PUT') sent.push(JSON.parse(opts.body).name);
+    return Response.json({profiles:[]});
+  });
+  partner.app.init(() => {});
+  await tick();
+  assert.deepEqual(sent,['B']);
+  assert.match(partner.app.capacity,/未上传/);
+  await partner.app.pull(true);
+  assert.match(partner.app.capacity,/未上传/);
+  space.set('fitstudio_v1','{}');
+  await partner.app.pushOwn();
+  assert.deepEqual(sent,['B','A','B']);
+  assert.equal(partner.app.capacity,'');
+  console.log('PASS oversized partner profile does not block smaller profiles and warning clears on retry');
 };

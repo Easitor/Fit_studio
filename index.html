@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=43">
-  <link rel="stylesheet" href="css/workout-update.css?v=43">
+  <link rel="stylesheet" href="css/style.css?v=44">
+  <link rel="stylesheet" href="css/workout-update.css?v=44">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -692,6 +692,7 @@
           <input type="file" id="importFile" accept=".json,application/json" style="display:none">
         </div>
         <div class="backup-info" id="backupInfo"></div>
+        <p class="capacity-tip" id="backupCapacity" hidden></p>
         <div class="session-foot">
           <button class="btn ghost" type="button" id="btnExportSets" aria-describedby="setsExportHint">导出训练组 CSV</button>
           <span class="note" id="setsExportHint">仅当前档案的正式组。包含日期、动作、重量、完成量和用力程度，注意保密。恢复请用 JSON。</span>
@@ -844,6 +845,7 @@
         <p class="note">训练记录保存在当前浏览器。换机或清除站点数据前请导出备份，在新设备的「数据记录」页导入。备份含个人信息，请妥善保管。</p>
         <button class="btn primary" type="button" id="pagesExport">导出 JSON 备份</button>
       </div>
+      <p class="capacity-tip" id="syncCapacity" hidden></p>
       <div class="content-card account-card">
         <h3>个人账号</h3>
         <p class="note">登录后自动同步账号内的问卷、伤病信息、训练记录和笔记。退出后本机仍保留副本，请使用私人设备。</p>
@@ -1239,19 +1241,19 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=43"></script>
-<script src="js/motion.js?v=43"></script>
-<script src="js/exercises.js?v=43"></script>
-<script src="js/plan.js?v=43"></script>
-<script src="js/coach.js?v=43"></script>
-<script src="js/sync.js?v=43"></script>
-<script src="js/training-tools.js?v=43"></script>
-<script src="js/account.js?v=43"></script>
-<script src="js/plan-advisor.js?v=43"></script>
-<script src="js/equipment.js?v=43"></script>
-<script src="js/backup.js?v=43"></script>
-<script src="js/experience.js?v=43"></script>
-<script src="js/pilot.js?v=43"></script>
-<script src="js/app.js?v=43"></script>
+<script src="js/figure.js?v=44"></script>
+<script src="js/motion.js?v=44"></script>
+<script src="js/exercises.js?v=44"></script>
+<script src="js/plan.js?v=44"></script>
+<script src="js/coach.js?v=44"></script>
+<script src="js/sync.js?v=44"></script>
+<script src="js/training-tools.js?v=44"></script>
+<script src="js/account.js?v=44"></script>
+<script src="js/plan-advisor.js?v=44"></script>
+<script src="js/equipment.js?v=44"></script>
+<script src="js/backup.js?v=44"></script>
+<script src="js/experience.js?v=44"></script>
+<script src="js/pilot.js?v=44"></script>
+<script src="js/app.js?v=44"></script>
 </body>
 </html>

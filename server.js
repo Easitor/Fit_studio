@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Accounts = require('./account-server');
-const { storeIssue } = require('./js/backup');
+const { storeIssue, syncLimit } = require('./js/backup');
 const Advisor = require('./advisor-server');
 
 const { config } = require('./config');
@@ -77,7 +77,7 @@ const auth = (req, code) => {
 };
 const unauth = res => json(res, 401, { error: 'unauthorized', message: '同步令牌缺失或已失效，请重新创建/加入空间' });
 
-async function readBody(req, limit = 4_000_000) {
+async function readBody(req, limit = syncLimit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {

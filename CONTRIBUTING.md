@@ -20,6 +20,7 @@
 |存储、断网、迟到响应|tests/sync.cjs，使用可控请求与内存键值表|
 |身份、API、空间|tests/accounts.cjs、api.cjs、spaces.cjs，通过 tests/run.cjs 注入隔离配置|
 |手机与 PWA|tests/browser.cjs、tests/updates.cjs，按 [测试报告](docs/TEST_REPORT.md) 设置临时工具|
+|跨浏览器数据兼容|tests/portability.cjs，使用 Firefox 生成合成备份并在 WebKit 导入，核对两端与 Node 的 CSV|
 |训练组 CSV|用 examples/training.json 复现，tests/export-sets.cjs 检查字段、档案隔离、单位和旧备份。改格式前请说明下游兼容策略|
 
-提交前运行 `npm test`、`node tests/release.cjs`、`npm run check:release`。CI 的 core 矩阵和 browser 均会在失败时令工作流失败。分支保护由维护者另设。浏览器工具不加入运行依赖。需要首次任务可从 [路线图](docs/ENGINEERING_ROADMAP.md) 选一个验收点，先说明复现条件和预期行为。
+提交前运行 `npm test`、`node tests/release.cjs`、`npm run check:release`。CI 的 core 矩阵、browser 和 portability 均会在失败时令工作流失败。分支保护由维护者另设。浏览器工具不加入运行依赖。需要首次任务可从 [路线图](docs/ENGINEERING_ROADMAP.md) 选一个验收点，先说明复现条件和预期行为。

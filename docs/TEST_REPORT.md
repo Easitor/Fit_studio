@@ -1,10 +1,13 @@
 # 测试报告
 
-本地使用 Windows、Node 26.13.1、npm 11.20.0、Playwright 和无头 Chrome 159.0.8154.113。自动化套件仅用随机合成账号、内存 SQLite、模拟 REST/模型服务与临时浏览器环境。CI 配置覆盖 Ubuntu 的 Node 22.13.0、24、26，核心和 Chromium 任务失败均会令工作流失败。分支保护需另设。本地结果不代表托管 CI 已运行。
+本地使用 Windows、Node 26.13.1、npm 11.20.0、Playwright 和无头 Chrome 159.0.8154.113。自动化套件仅用随机合成账号、内存 SQLite、模拟 REST/模型服务与临时浏览器环境。CI 配置覆盖 Ubuntu 的 Node 22.13.0、24、26，核心、Chromium 和跨浏览器迁移任务失败均会令工作流失败。分支保护需另设。本地结果不代表托管 CI 已运行。
 
 ## 训练体验、首次使用和应用更新
 
-本地通过 50 组核心测试、35 组浏览器回归和 4 组双版本更新测试。另在 320、390、1440 像素宽度下检查问卷布局和更新入口。
+本地通过 53 组核心测试、36 组浏览器回归和 4 组双版本更新测试。另在 320、390、1440 像素宽度下检查问卷布局和更新入口。
+
+- 额外使用 Playwright 的 Firefox 153.0 在离线状态记一组、导出 JSON，由 WebKit 26.5 导入。两端恢复联网后刷新，前后的 CSV 均与命令行转换器逐字节一致。没有在 iPhone 或 Safari 上实测。
+- 容量回归覆盖 80% 提醒线、UTF-8 中文与表情、恰好 4,000,000 字节和多 1 字节的 HTTP 请求、账号冲突恢复副本及伙伴空间单档案跳过与恢复。Chromium 在 390 和 1440 像素宽度下使用合成数据测试备份入口，核对超限时不发送 PUT 且完整导出本机备注。
 
 - 维护快照回归使用模拟分页验证跨页统计、时间窗口、PR 来源分类、忽略校验文件、试点样本不足及中途请求失败。核心测试不访问 GitHub 或生产试点。
 
@@ -58,6 +61,8 @@ $env:NODE_PATH = Join-Path $qa 'node_modules'
 $env:CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 node tests/browser.cjs
 node tests/updates.cjs
+node "$env:NODE_PATH/playwright/cli.js" install firefox webkit
+node tests/portability.cjs
 ```
 
 可选设 `SCREENSHOTS=1` 更新 docs/images 中的训练、动作库与示范截图。测试使用合成档案。切勿对着已登录的生产环境运行测试。
@@ -96,7 +101,7 @@ node tests/updates.cjs
 |Azure 网站与真实 Supabase 接口|历史通过|历史记录，功能测试未读写生产账号。独立于 npm test 的线上验证。两个独立 HTTP 会话测试注册、登录、双向同步、旧版本冲突和注销。两个设备标识测试创建、加入、分别读写共享档案和关闭空间。已清理临时账号和空间|
 |旧租户迁移、完整权限审查、两台实体设备同步|未测试|线上验证使用合成数据和独立会话|
 |联网 AI 实际推理|未启用|线上站点使用本地计划助手|
-|生产压测、长期离线冲突、Safari、Firefox、专业动作审阅|未测试|不得据此声明兼容或可上线|
+|生产压测、长期离线冲突、Safari、Firefox 全量功能、专业动作审阅|未测试|不得据此声明兼容或可上线|
 |直接操作生产库和真实用户记录|跳过|不使用真实数据|
 
-正常运行 npm test 会输出 50 条 PASS，包括缓存版本 43、HTTP 64、43 项连续示意、认证生命周期与模拟 REST。空白模型回复用例会在标准错误输出 `API POST 502`，这是预期的模拟错误。浏览器测试单独运行。另用 `node tests/release.cjs` 验证发布检查规则。发布前的 `npm run check:release` 独立运行，正式版预期退出码为 0，若残留占位符则返回 1。任何断言失败均应检查进程退出码和失败位置。
+正常运行 npm test 会输出 53 条 PASS，包括缓存版本 44、HTTP 64、43 项连续示意、认证生命周期与模拟 REST。空白模型回复用例会在标准错误输出 `API POST 502`，这是预期的模拟错误。浏览器测试单独运行。另用 `node tests/release.cjs` 验证发布检查规则。发布前的 `npm run check:release` 独立运行，正式版预期退出码为 0，若残留占位符则返回 1。任何断言失败均应检查进程退出码和失败位置。

@@ -3990,7 +3990,7 @@
       <div class="goal-row"><span class="goal-label">同步码</span><span class="goal-target sync-code">${escapeHtml(cfg.code)}</span><button class="coach-act" id="btnCopyCode">复制</button></div>
       <div class="goal-row"><span class="goal-label">我的昵称</span><span class="goal-note">${escapeHtml(cfg.nickname)} · ${cfg.role === 'owner' ? '空间创建者' : '成员'}</span></div>
       <div class="goal-row"><span class="goal-label">本机设备</span><span class="goal-note">${escapeHtml(cfg.deviceId)}（档案按设备隔离，昵称相同也不会互相覆盖）</span></div>
-      <div class="goal-row"><span class="goal-label">上次同步</span><span class="goal-note">${t}</span></div>
+      <div class="goal-row"><span class="goal-label">上次通信</span><span class="goal-note">${t}</span></div>
       <div class="goal-row"><span class="goal-label">云端伙伴档案</span><span class="goal-note">${cloudCount} 个（左上角切换查看）</span></div>
       <div class="session-foot"><button class="btn primary" id="btnSyncNow">⟳ 立即同步</button><button class="btn ghost" id="btnLeaveSpace">退出空间</button></div>`;
     $('btnCopyCode').onclick = () => {
@@ -3999,7 +3999,7 @@
     };
     $('btnSyncNow').onclick = async () => {
       toast('同步中…');
-      try { await Sync.pull(true); await Sync.pushOwn(); reloadFromStorage(); renderAll(); toast('同步完成'); }
+      try { await Sync.pull(true); await Sync.pushOwn(); reloadFromStorage(); renderAll(); toast(Sync.capacity || '同步完成'); }
       catch (e) { toast('同步失败：' + e.message); }
     };
     $('btnLeaveSpace').onclick = leaveSpace;
@@ -4045,13 +4045,14 @@
     syncBottomNav(name);
     try { localStorage.setItem('fitstudio_page_v1', name); } catch (e) { /* 忽略 */ }
     if (name !== 'sync') $('accountSecurity').open = false;
-    if (name === 'track') { drawBW(); renderTrainingHeatmap(); renderExerciseHistory(); }
+    if (name === 'track') { drawBW(); renderTrainingHeatmap(); renderExerciseHistory(); renderBackupCard(); }
     if (name === 'train') mainP.resize();
     if (name === 'dorm' || name === 'knee') renderExtraTimes(name);
     if (name === 'advisor') renderAdvisor();
     if (name === 'equipment') renderEquipment();
     if (name === 'library') renderLib();
     if (name === 'quiz') openQuiz();
+    if (Account.capacity || Sync.capacity) renderStatus();
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => goPage(b.dataset.page));
@@ -4131,10 +4132,20 @@
   function renderBackupCard() {
     const box = $('backupInfo'); if (!box) return;
     let bytes = 0;
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); bytes += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch (e) { /* 忽略 */ }
+    try {
+      const disk = window.localStorage;
+      for (let i = 0; i < disk.length; i++) {
+        const key = disk.key(i);
+        if (key && /^(fitstudio_|fit-account:|fit_pilot_)/.test(key)) {
+          bytes += (key.length + (disk.getItem(key) || '').length) * 2;
+        }
+      }
+    } catch { bytes = null; }
     const last = readRaw('fitstudio_lastexport_v1');
-    box.innerHTML = `本机占用约 <b>${(bytes / 1024).toFixed(0)} KB</b>（浏览器上限约 5 MB）· 当前档案 <b>${(store.logs || []).length}</b> 条训练记录` +
+    const size = bytes === null ? '暂时无法估算' : '约 ' + (bytes / 1e6).toFixed(2) + ' MB';
+    box.innerHTML = `本机应用数据 <b>${size}</b>（含各档案与缓存副本，浏览器配额因设备而异）· 当前档案 <b>${(store.logs || []).length}</b> 条训练记录` +
       (last ? ` · 上次导出 ${escapeHtml(last)}` : ' · 尚未导出过备份') +
+      (bytes >= 4_000_000 ? ' · <b class="warn">本机数据较多，请定期备份。</b>' : '') +
       (storageProblem ? ' · <b class="warn">写入曾失败，请立即导出</b>' : '');
   }
   $('btnExport').onclick = $('pagesExport').onclick = openExport;
@@ -4203,6 +4214,13 @@
   function renderStatus() {
     const bar = $('statusBar');
     const msgs = [];
+    const capacity = Account.user ? Account.capacity : Sync.capacity;
+    const backup = $('backupCapacity'), sync = $('syncCapacity');
+    backup.hidden = sync.hidden = !capacity;
+    backup.textContent = capacity ? capacity + '。请先导出全量 JSON，核对文件后再精简过长的备注。' : '';
+    sync.textContent = capacity ? capacity + '。请在「数据记录」备份，精简后重试同步。' : '';
+    const showCapacity = capacity && !$('page-track').classList.contains('active');
+    if (showCapacity) msgs.push(capacity);
     if (!navigator.onLine && !storageProblem) msgs.push('离线中 · 记录保存在本机' + (Account.user || Sync.available() ? '，联网后自动同步' : ''));
     if (storageProblem) msgs.push('⚠ 存储写入失败：请导出备份或清理旧记录');
     if (Account.conflicts) msgs.push('同步暂停 · 请到「账号与同步」核对两端记录');
@@ -4210,8 +4228,20 @@
     const status = msgs.join(' / ');
     if (status !== dismissedStatus) dismissedStatus = '';
     if (!status || dismissedStatus) { bar.classList.remove('show'); bar.replaceChildren(); return; }
-    bar.classList.toggle('important', !!(storageProblem || Account.conflicts || recoverNotice));
+    bar.classList.toggle('important', !!(storageProblem || capacity || Account.conflicts || recoverNotice));
     bar.innerHTML = msgs.map(m => `<span>${escapeHtml(m)}</span>`).join('') + '<button class="status-close" id="statusClose" aria-label="收起状态提示">✕</button>';
+    if (showCapacity) {
+      const action = document.createElement('button');
+      action.className = 'coach-act';
+      action.textContent = PL ? '前往备份' : '导出全量 JSON';
+      action.onclick = () => {
+        if (!PL) { openExport(); return; }
+        goPage('track');
+        $('btnExport').focus({preventScroll:true});
+        $('btnExport').scrollIntoView({block:'center'});
+      };
+      bar.firstElementChild.append(' ',action);
+    }
     bar.classList.add('show');
     $('statusClose').onclick = () => { dismissedStatus = status; recoverNotice = ''; bar.classList.remove('show'); };
   }
@@ -4351,16 +4381,19 @@
     }
   }
   if (!Account.features.staticSite && !Account.user) Sync.init(type => {
+    if (type === 'capacity' || type === 'left' || type === 'upgrade') renderStatus();
+    if (type === 'capacity') { renderSyncPage(); return; }
     if (type === 'probe') { renderSyncPage(); return; }
     reloadFromStorage();
     renderAll();
     if (type === 'update' && isRo()) toast('☁ ' + (activeProfile().owner || '对方') + ' 的记录已更新');
     if (type === 'left') toast('已退出同步空间');
   });
-  let hadConflicts = false;
+  let hadConflicts = false, lastCapacity = '';
   Account.init(type => {
-    if (hadConflicts !== !!Account.conflicts) {
+    if (hadConflicts !== !!Account.conflicts || lastCapacity !== Account.capacity) {
       hadConflicts = !!Account.conflicts;
+      lastCapacity = Account.capacity;
       renderStatus();
     }
     if (type === 'data') { reloadFromStorage(); renderAll(); }

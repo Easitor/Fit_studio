@@ -25,10 +25,13 @@ npm test
 node tests/release.cjs
 npm run check:release
 npm install --no-save --package-lock=false playwright@1.62.1
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 node tests/browser.cjs
 node tests/updates.cjs
+node tests/portability.cjs
 ```
+
+The portability check records one synthetic set offline in Firefox. It imports the resulting JSON in WebKit and compares CSV output from both browsers with the Node converter, including after a reload. It does not cover Safari on an Apple device.
 
 ## 从提交构建两个独立包
 

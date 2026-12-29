@@ -77,6 +77,7 @@ async function main() {
     console.log('PASS GitHub Pages project path, local backup and no API probes');
     await require('./pilot.cjs')(browser);
     await require('./keyboard.cjs')(open);
+    await require('./capacity.cjs')(open);
 
     const trial = await browser.newPage({viewport:{width:320,height:568}});
     trial.setDefaultTimeout(7000);
