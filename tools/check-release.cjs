@@ -23,7 +23,7 @@ if (require.main === module) {
   if (!version) throw new Error('无法从 sw.js 读取缓存版本');
   const textFile = /\.(?:md|txt|html|css|[cm]?js|json|sql|ya?ml)$/i;
   const special = new Set(['Dockerfile', 'LICENSE', '.gitignore', '.gitattributes', '.dockerignore']);
-  const skip = new Set(['.git', 'node_modules', 'coverage', 'test-results', 'playwright-report',
+  const skip = new Set(['.git', 'node_modules', 'coverage', 'dist', 'test-results', 'playwright-report',
     'data', 'private', 'backup', 'backups', '.idea', '.vscode']);
   function scan(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

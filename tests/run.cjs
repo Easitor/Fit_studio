@@ -22,6 +22,7 @@ server.listen(0, '127.0.0.1', async () => {
     require('./domain.cjs');
     require('./retention.cjs')();
     require('./export-sets.cjs')();
+    await require('./maintenance.cjs')();
     await require('./sync.cjs')();
     await require('./api.cjs')(process.env.TEST_ORIGIN);
     await require('./accounts.cjs')(process.env.TEST_ORIGIN);

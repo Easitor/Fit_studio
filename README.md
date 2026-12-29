@@ -87,7 +87,7 @@ Fit Studio 是一个中文健身 PWA。两个版本首次完整加载后都支�
 node tools/export-sets.cjs examples/training.json
 ```
 
-[字段、缺失值和多档案处理](docs/SET_CSV.md) · [校验及转换源码](js/backup.js)
+[字段、缺失值和多档案处理](docs/SET_CSV.md) · [校验及转换源码](js/backup.js) · [反馈集成与兼容问题](https://github.com/Easitor/Fit_studio/issues/new?template=integration.md)
 
 ## 本地开发
 

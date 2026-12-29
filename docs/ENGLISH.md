@@ -35,6 +35,8 @@ Use the [CSV converter](SET_CSV.md) from another Node project, without accessing
 
 ## Contribute a first change
 
+Already using a component in another project? [Report an integration or compatibility gap](https://github.com/Easitor/Fit_studio/issues/new?template=integration.md). A public integration link is optional. Do not include private records.
+
 1. Pick a reproducible issue or a task from [maintenance](MAINTENANCE.md). Check existing discussions and explain how to verify the change.
 2. Use a separate branch and fictional records. Add a regression test where possible. Keep old backups readable.
 3. Run `npm test`, `node tests/release.cjs` and `npm run check:release`. UI changes also need the browser tests described in [maintenance](MAINTENANCE.md).

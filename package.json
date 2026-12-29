@@ -8,7 +8,8 @@
     "start": "node server.js",
     "test": "node tests/run.cjs",
     "check:release": "node tools/check-release.cjs",
-    "pack:release": "node tools/pack.cjs"
+    "pack:release": "node tools/pack.cjs",
+    "report:maintenance": "node tools/maintenance.cjs"
   },
   "engines": {
     "node": ">=22.13.0"
