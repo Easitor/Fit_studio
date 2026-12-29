@@ -7,6 +7,32 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const localStorage = Account.storage;
+  const overlays = [];
+  function showOverlay(id, focusId) {
+    const panel = $(id);
+    if (panel.classList.contains('open')) return;
+    const trigger = document.activeElement;
+    const previous = overlays.at(-1);
+    if (previous) previous.panel.inert = true;
+    document.querySelector('.app').inert = $('bottomNav').inert = true;
+    overlays.push({panel, trigger});
+    panel.inert = false;
+    panel.classList.add('open');
+    $(focusId).focus({preventScroll:true});
+  }
+  function hideOverlay(id) {
+    const i = overlays.findIndex(item => item.panel.id === id);
+    if (i < 0) return;
+    const [{panel, trigger}] = overlays.splice(i,1);
+    panel.classList.remove('open');
+    panel.inert = true;
+    if (i < overlays.length) return;
+    const parent = overlays.at(-1);
+    if (parent) parent.panel.inert = false;
+    else document.querySelector('.app').inert = $('bottomNav').inert = false;
+    trigger.focus({preventScroll:true});
+    if (document.activeElement === document.body && id === 'logModal') $('btnStartWorkout').focus({preventScroll:true});
+  }
   const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -1173,11 +1199,11 @@
     if (guard()) return;
     renderFlex();
     $('scheduleDate').innerHTML = `当前选中：<b>${trainingDate(selDate)}</b> · ${escapeHtml(PL.DAY_LABEL[keyOf(selDate)])}。换日后两天安排立即互换，周历同步更新。`;
-    $('scheduleModal').classList.add('open');
+    showOverlay('scheduleModal','scheduleClose');
   }
   $('btnSchedule').onclick = openSchedule;
-  $('scheduleClose').onclick = () => $('scheduleModal').classList.remove('open');
-  $('scheduleModal').onclick = e => { if (e.target === $('scheduleModal')) $('scheduleModal').classList.remove('open'); };
+  $('scheduleClose').onclick = () => hideOverlay('scheduleModal');
+  $('scheduleModal').onclick = e => { if (e.target === $('scheduleModal')) hideOverlay('scheduleModal'); };
   $('dayAssign').onchange = e => {
     if (guard()) { renderFlex(); return; }
     const v = e.target.value;
@@ -1197,7 +1223,7 @@
     if (bAdvice) store.advisorDates[selDate] = bAdvice;
     store.ov[selDate] = b; store.ov[t] = a;
     save(); renderWeek(); renderSession();
-    $('scheduleModal').classList.remove('open');
+    hideOverlay('scheduleModal');
     toast(`已换日：${PL.DAY_LABEL[a]} ↔ ${PL.DAY_LABEL[b]}`);
   };
   $('btnResetDay').onclick = () => {
@@ -1652,7 +1678,7 @@
     { t: '② 跟着周历练', h: '<p>「本周训练」顶部周历：<b>绿色 = 力量日</b>。点当天看动作示范、处方、热身阶梯和器械清单。</p><p>时间不固定？点训练清单标题旁的「⇄ 换日/改期」取消 / 换日；两次下肢课间隔不足 48 小时会自动警告。</p>' },
     { t: '③ 边练边记组', h: '<p>点<b>「开始训练」</b>或动作旁的<b>「记组」</b>，逐组填重量、次数和 RPE，保存后自动开始组间休息计时。教练建议会根据训练记录更新。</p><p>数据存本机浏览器，<b>换设备前记得导出备份</b>（数据记录页）。手机可「添加到主屏幕」当 App 用。</p>' }
   ];
-  let guideIdx = 0, welcomeGuide = false, guideTrigger = null;
+  let guideIdx = 0, welcomeGuide = false;
   function renderGuide() {
     const direct = welcomeGuide && PL === PLAN && !isRo() && !$('btnFocus').hidden && selDate === todayISO;
     $('guideStart').hidden = !direct;
@@ -1681,19 +1707,11 @@
     welcomeGuide = welcome;
     guideIdx = 0;
     renderGuide();
-    guideTrigger = document.activeElement;
-    $('guideModal').classList.add('open');
-    document.querySelector('.app').inert = true;
-    $('bottomNav').inert = true;
-    $('guideNext').focus();
+    showOverlay('guideModal','guideNext');
   }
   function closeGuide() {
     try { localStorage.setItem('fitstudio_guide_v1', '1'); } catch (e) { /* 本次会话仍可继续 */ }
-    $('guideModal').classList.remove('open');
-    document.querySelector('.app').inert = false;
-    $('bottomNav').inert = false;
-    guideTrigger?.focus({ preventScroll: true });
-    guideTrigger = null;
+    hideOverlay('guideModal');
   }
   $('guideNext').onclick = () => {
     if (welcomeGuide) { closeGuide(); createPersonalPlan(); }
@@ -1706,15 +1724,9 @@
     if (PL === PLAN && !isRo() && selDate === todayISO && !$('btnFocus').hidden) $('btnFocus').click();
   };
   $('btnReplayGuide').onclick = () => showGuide();
-  $('guideModal').onkeydown = e => {
-    if (e.key !== 'Tab') return;
-    const first = $('guideNext'), last = $('guideStart').hidden ? $('guideSkip') : $('guideStart');
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  };
 
   /* ---------- 训练记录 / 手动调整弹窗（逐组） ---------- */
-  let logContext = null, logTrigger = null, lastQuickSaveAt = 0;
+  let logContext = null, lastQuickSaveAt = 0;
   const RPE_OPTS = '<option value="">RPE</option>' + [5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => `<option value="${v}">${v}</option>`).join('');
   $('quickRpe').innerHTML = RPE_OPTS;
   $('quickRpe').options[0].text = '可选';
@@ -1937,7 +1949,6 @@
   }
   function openLog(id, focus = false, resume = focus) {
     if (guard()) return;
-    logTrigger = document.activeElement;
     logContext = { id, date: selDate, profile: profiles.active, focus };
     const rec = quickRecord();
     const hasTimer = [...workClocks.values()].some(c => timedSet(c) && c.id === id && c.date === selDate);
@@ -1963,29 +1974,22 @@
     $('logTimerSlot').appendChild($('restTimer'));
     renderQuickLog();
     if (exerciseUsesBarbell(id)) renderPlateTool($('logPlateFields'), Number($('quickWeight').value));
-    $('logModal').classList.add('open');
+    showOverlay('logModal','logClose');
     globalThis.Pilot?.track('start');
     $('logScroll').scrollTop = 0;
     logOverflow();
     document.body.classList.add('logging-workout');
-    document.querySelector('.app').inert = true;
-    document.querySelector('.bottom-nav').inert = true;
-    $('logClose').focus({ preventScroll: true });
   }
   function closeLog() {
     if (logContext?.transitionOnly) stopTimer();
-    $('logModal').classList.remove('open');
+    hideOverlay('logModal');
     document.body.classList.remove('logging-workout');
-    document.querySelector('.app').inert = false;
-    document.querySelector('.bottom-nav').inert = false;
     $('trainingTimerHome').appendChild($('restTimer'));
     $('workClock').clock = null;
     $('logWarmupFields').replaceChildren();
     $('logHistoryDays').replaceChildren();
     logContext = null;
     renderPendingClocks();
-    if (logTrigger?.isConnected) logTrigger.focus({ preventScroll: true });
-    else $('btnStartWorkout').focus({ preventScroll: true });
   }
   function canWriteLog() {
     if (!logContext || guard()) return false;
@@ -2480,9 +2484,8 @@
   }
   $('libSearch').oninput = e => { libQuery = e.target.value; renderLib(); };
   $('libSearchClear').onclick = () => { libQuery = ''; $('libSearch').value = ''; renderLib(); $('libSearch').focus(); };
-  let demoQueue = [], demoTrigger = null;
+  let demoQueue = [];
   function openModal(id, queue = []) {
-    if (!$('libModal').classList.contains('open')) demoTrigger = document.activeElement;
     demoQueue = queue;
     const ex = EX[id];
     $('mBadge').textContent = ex.cat + ' · ' + ex.muscles.map(m => Fig.MUSCLE_LABEL[m] || m).join(' / ');
@@ -2503,15 +2506,12 @@
     $('mPrevious').hidden = $('mNext').hidden = index < 0 || demoQueue.length < 2;
     $('mPrevious').disabled = index <= 0;
     $('mNext').disabled = index >= demoQueue.length - 1;
-    $('libModal').classList.add('open');
+    showOverlay('libModal','mClose');
     modalP.load(id); modalP.playing = true; $('mPlay').textContent = '❚❚';
-    $('logModal').inert = true;
-    requestAnimationFrame(() => { modalP.resize(); $('mClose').focus({ preventScroll: true }); });
+    requestAnimationFrame(() => modalP.resize());
   }
   function closeDemo() {
-    $('libModal').classList.remove('open');
-    $('logModal').inert = false;
-    demoTrigger?.focus({ preventScroll: true });
+    hideOverlay('libModal');
   }
   $('mClose').onclick = closeDemo;
   $('libModal').onclick = e => { if (e.target === $('libModal')) closeDemo(); };
@@ -2654,8 +2654,7 @@
     $('swapSearch').value = '';
     $('swapRestore').style.display = swapCur() !== origId ? '' : 'none';
     renderSwapList('');
-    $('swapModal').classList.add('open');
-    requestAnimationFrame(() => $('swapSearch').focus());
+    showOverlay('swapModal','swapSearch');
   }
   function renderSwapList(q) {
     const src = EX[swapOrig], cur = swapCur();
@@ -2686,7 +2685,7 @@
         if (store.exDone[selDate]) store.exDone[selDate] = store.exDone[selDate].filter(x => x !== swapOrig && x !== c.id);
         delete store.done[selDate];
         save();
-        $('swapModal').classList.remove('open');
+        hideOverlay('swapModal');
         if (curExId === swapOrig || curExId === cur) curExId = c.id;
         renderWeek(); renderSession();
         toast(`今日已换成 ${ex.name}`);
@@ -2696,8 +2695,8 @@
     }
   }
   $('swapSearch').oninput = e => renderSwapList(e.target.value);
-  $('swapClose').onclick = () => $('swapModal').classList.remove('open');
-  $('swapModal').onclick = e => { if (e.target === $('swapModal')) $('swapModal').classList.remove('open'); };
+  $('swapClose').onclick = () => hideOverlay('swapModal');
+  $('swapModal').onclick = e => { if (e.target === $('swapModal')) hideOverlay('swapModal'); };
   $('swapRestore').onclick = () => {
     if (guard() || !swapOrig) return;
     if (store.exSwap[selDate]) {
@@ -2705,7 +2704,7 @@
       if (!Object.keys(store.exSwap[selDate]).length) delete store.exSwap[selDate];
     }
     save();
-    $('swapModal').classList.remove('open');
+    hideOverlay('swapModal');
     curExId = null;
     renderWeek(); renderSession();
     toast(`已恢复为 ${EX[swapOrig].name}`);
@@ -3560,16 +3559,16 @@
     }
   }
   $('btnCreatePersonalPlan').onclick = createPersonalPlan;
-  $('btnAddProfile').onclick = () => { $('pmName').value = ''; $('profileModal').classList.add('open'); };
-  $('pmClose').onclick = () => $('profileModal').classList.remove('open');
-  $('profileModal').onclick = e => { if (e.target === $('profileModal')) $('profileModal').classList.remove('open'); };
+  $('btnAddProfile').onclick = () => { $('pmName').value = ''; showOverlay('profileModal','pmName'); };
+  $('pmClose').onclick = () => hideOverlay('profileModal');
+  $('profileModal').onclick = e => { if (e.target === $('profileModal')) hideOverlay('profileModal'); };
   $('pmCreate').onclick = () => {
     const name = $('pmName').value.trim();
-    if (!name) { toast('请输入档案名称'); return; }
+    if (!name) { toast('请输入档案名称'); $('pmName').focus(); return; }
     const id = 'p' + Date.now().toString(36);
     profiles.list.push({ id, name, kind: 'custom' });
     saveProfiles();
-    $('profileModal').classList.remove('open');
+    hideOverlay('profileModal');
     switchProfile(id);
     toast('档案已创建，请填写问卷');
   };
@@ -4025,14 +4024,22 @@
   };
 
   /* ---------- 导航 ---------- */
+  $('skipNav').onclick = () => {
+    $('mainContent').focus({preventScroll:true});
+    window.scrollTo({top:0});
+  };
+  function markNavigation(button, active) {
+    button.classList.toggle('active',active);
+    if (active) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
   function goPage(name) {
     if (name === 'quiz' && activeProfile().kind === 'me') name = 'train';
     if (PL === null && !['quiz', 'library', 'equipment', 'advisor', 'guide', 'sync'].includes(name)) name = 'quiz';
     if (!/^[a-z]+$/.test(name)) return;
     const b = document.querySelector(`.nav-item[data-page="${name}"]`);
     if (!b || !$('page-' + name)) return;
-    document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(x => markNavigation(x, x === b));
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     $('page-' + name).classList.add('active');
     syncBottomNav(name);
@@ -4053,7 +4060,7 @@
   const BN_FIXED = ['train', 'plan', 'library', 'track'];
   function syncBottomNav(name) {
     const inFixed = BN_FIXED.includes(name);
-    document.querySelectorAll('.bn-item[data-page]').forEach(x => x.classList.toggle('active', x.dataset.page === name));
+    document.querySelectorAll('.bn-item[data-page]').forEach(x => markNavigation(x, x.dataset.page === name));
     $('bnMore').classList.toggle('active', !inFixed);
     closeSheet();
   }
@@ -4069,13 +4076,24 @@
       if (nb.style.display === 'none') return; /* 与侧边栏同一套可见性规则 */
       const b = document.createElement('button');
       b.className = 'bn-sheet-item';
+      if (nb.classList.contains('active')) b.setAttribute('aria-current','page');
       b.innerHTML = `<span class="bn-ico">${nb.querySelector('.nav-ico').textContent}</span><span>${nb.textContent.replace(nb.querySelector('.nav-ico').textContent, '').trim()}</span>`;
       b.onclick = () => goPage(page);
       g.appendChild(b);
     });
   }
-  function openSheet() { buildSheet(); $('bnSheet').classList.add('open'); $('bnSheetMask').classList.add('open'); }
-  function closeSheet() { $('bnSheet').classList.remove('open'); $('bnSheetMask').classList.remove('open'); }
+  function openSheet() {
+    buildSheet();
+    $('bnMore').setAttribute('aria-expanded','true');
+    $('bnSheetMask').classList.add('open');
+    showOverlay('bnSheet','bnSheetClose');
+  }
+  function closeSheet() {
+    $('bnMore').setAttribute('aria-expanded','false');
+    $('bnSheetMask').classList.remove('open');
+    hideOverlay('bnSheet');
+  }
+  window.matchMedia('(max-width:640px)').addEventListener('change', e => { if (!e.matches) closeSheet(); });
   document.querySelectorAll('.bn-item[data-page]').forEach(b => b.onclick = () => goPage(b.dataset.page));
   $('bnNewProfile').onclick = () => { closeSheet(); $('btnAddProfile').click(); };
   $('bnMore').onclick = () => { $('bnSheet').classList.contains('open') ? closeSheet() : openSheet(); };
@@ -4224,16 +4242,28 @@
     };
   }
 
-  /* ---------- 键盘：Escape 逐层关闭 ---------- */
+  /* ---------- 仅最上层弹窗接管 Tab 和 Escape ---------- */
   window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || $('pilotDialog').open) return;
-    if ($('libModal').classList.contains('open')) { closeDemo(); return; }
-    if ($('bnSheet').classList.contains('open')) { closeSheet(); return; }
-    if ($('logModal').classList.contains('open')) { closeLog(); return; }
-    for (const id of ['scheduleModal', 'swapModal']) {
-      if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return; }
+    const top = overlays.at(-1);
+    if (!top || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+    const panel = top.panel;
+    if (e.key === 'Tab') {
+      const controls = [...panel.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]')]
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+          el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+      const current = controls.indexOf(document.activeElement);
+      if (current < 0 || current === (e.shiftKey ? 0 : controls.length - 1)) {
+        e.preventDefault();
+        controls.at(e.shiftKey ? -1 : 0)?.focus();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (panel.id === 'libModal') closeDemo();
+      else if (panel.id === 'logModal') closeLog();
+      else if (panel.id === 'guideModal') closeGuide();
+      else if (panel.id === 'bnSheet') closeSheet();
+      else hideOverlay(panel.id);
     }
-    if ($('guideModal').classList.contains('open')) closeGuide();
   });
 
   // 跨日时仅让空闲的「今天」跟随时钟。进行中的训练、手选日期和草稿保留各自的日期。
@@ -4277,8 +4307,9 @@
     refreshToday();
     tickTimer();
     mainP.dirty = true;
-    const anyModal = ['logModal', 'scheduleModal', 'swapModal', 'libModal', 'guideModal'].some(id => $(id).classList.contains('open'));
-    if (!anyModal) { reloadFromStorage(); renderAll(); renderStatus(); renderBackupCard(); }
+    if (!overlays.length && !document.querySelector('dialog[open]')) {
+      reloadFromStorage(); renderAll(); renderStatus(); renderBackupCard();
+    }
   });
 
   /* ---------- 初始化 ---------- */
