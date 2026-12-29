@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Fit Studio · 健身焚诀</title>
-  <link rel="stylesheet" href="css/style.css?v=42">
-  <link rel="stylesheet" href="css/workout-update.css?v=42">
+  <link rel="stylesheet" href="css/style.css?v=43">
+  <link rel="stylesheet" href="css/workout-update.css?v=43">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -23,6 +23,7 @@
   <button class="status-close" id="iosHintClose" title="不再提示">✕</button>
 </div>
 <div class="app">
+  <button id="skipNav" type="button" class="btn primary">跳到主要内容</button>
   <!-- ============ 侧边栏 ============ -->
   <aside class="sidebar">
     <div class="logo"><span class="logo-dot"></span>Fit Studio<span class="logo-sub">健身焚诀</span></div>
@@ -31,8 +32,8 @@
       <select id="profileSel" title="切换档案"></select>
       <button class="add-profile" id="btnAddProfile" title="新建档案">＋</button>
     </div>
-    <nav class="nav">
-      <button class="nav-item active" data-page="train"><span class="nav-ico">▦</span>本周训练</button>
+    <nav class="nav" aria-label="主导航">
+      <button class="nav-item active" data-page="train" aria-current="page"><span class="nav-ico">▦</span>本周训练</button>
       <button class="nav-item" data-page="plan"><span class="nav-ico">◔</span>训练计划</button>
       <button class="nav-item" data-page="library"><span class="nav-ico">☰</span>动作库</button>
       <button class="nav-item" data-page="equipment"><span class="nav-ico">▤</span>器械入门</button>
@@ -64,7 +65,7 @@
   </aside>
 
   <!-- ============ 主区域 ============ -->
-  <main class="main">
+  <main class="main" id="mainContent" tabindex="-1">
     <div class="status-bar" id="statusBar" role="status"></div>
     <div class="ro-banner" id="roBanner" style="display:none"></div>
     <div class="ro-banner" id="syncHint" style="display:none"></div>
@@ -86,7 +87,7 @@
       <div class="training-hero-actions">
         <button class="btn primary" id="btnStartWorkout" hidden></button>
         <button class="btn ghost" id="btnFocus" hidden type="button">沉浸训练</button>
-        <button class="btn ghost" id="btnTrainingProfile" type="button">切换档案</button>
+        <button class="btn ghost" id="btnTrainingProfile" type="button" aria-haspopup="dialog" aria-controls="bnSheet">切换档案</button>
       </div>
       <div class="training-meter" id="trainingMeter" hidden>
         <progress id="trainingProgress" aria-label="动作完成进度" value="0" max="1"></progress>
@@ -1023,7 +1024,7 @@
   <div class="modal-box swap-box" role="dialog" aria-modal="true" aria-labelledby="scheduleTitle">
     <div class="player-top">
       <div class="player-badge" id="scheduleTitle">⇄ 换日 / 改期</div>
-      <div class="player-btns"><button class="icon-btn" id="scheduleClose">✕</button></div>
+      <div class="player-btns"><button class="icon-btn" id="scheduleClose" aria-label="关闭改期">✕</button></div>
     </div>
     <p class="note" id="scheduleDate" style="margin:0 0 10px"></p>
     <div class="schedule-fields">
@@ -1040,13 +1041,13 @@
 
 <!-- 手动换动作弹窗 -->
 <div class="modal" id="swapModal">
-  <div class="modal-box swap-box">
+  <div class="modal-box swap-box" role="dialog" aria-modal="true" aria-labelledby="swapTitle">
     <div class="player-top">
       <div class="player-badge" id="swapTitle">换动作</div>
-      <div class="player-btns"><button class="icon-btn" id="swapClose">✕</button></div>
+      <div class="player-btns"><button class="icon-btn" id="swapClose" aria-label="关闭换动作">✕</button></div>
     </div>
     <p class="note" id="swapNote" style="margin:0 0 10px"></p>
-    <div class="lib-search"><input type="search" id="swapSearch" placeholder="搜索替代动作 / 肌群 / 器械…" autocomplete="off"></div>
+    <div class="lib-search"><input type="search" id="swapSearch" aria-label="搜索替代动作、肌群或器械" placeholder="搜索替代动作 / 肌群 / 器械…" autocomplete="off"></div>
     <div class="swap-list" id="swapList"></div>
     <div class="session-foot">
       <button class="btn ghost" id="swapRestore">↺ 恢复原动作</button>
@@ -1192,14 +1193,14 @@
 
 <!-- 新建档案弹窗 -->
 <div class="modal" id="profileModal">
-  <div class="modal-box log-box">
+  <div class="modal-box log-box" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
     <div class="player-top">
-      <div class="player-badge">新建档案</div>
-      <div class="player-btns"><button class="icon-btn" id="pmClose">✕</button></div>
+      <div class="player-badge" id="pmTitle">新建档案</div>
+      <div class="player-btns"><button class="icon-btn" id="pmClose" aria-label="关闭新建档案">✕</button></div>
     </div>
     <p class="note" style="margin:0 0 12px">每个档案有独立的计划、打卡和训练数据。新档案会先填写健身问卷，然后自动生成专属计划。</p>
     <div class="form-row">
-      <label>档案名称</label><input type="text" id="pmName" placeholder="例如 我的力量计划" style="width:180px">
+      <label for="pmName">档案名称</label><input type="text" id="pmName" placeholder="例如 我的力量计划" style="width:180px">
     </div>
     <div class="session-foot">
       <button class="btn primary" id="pmCreate">✓ 创建并填写问卷</button>
@@ -1221,36 +1222,36 @@
 </div>
 
 <!-- 手机端底部导航（≤640px 显示） -->
-<nav class="bottom-nav" id="bottomNav">
-  <button class="bn-item active" data-page="train"><span class="bn-ico">▦</span><span class="bn-lb">训练</span></button>
+<nav class="bottom-nav" id="bottomNav" aria-label="移动端导航">
+  <button class="bn-item active" data-page="train" aria-current="page"><span class="bn-ico">▦</span><span class="bn-lb">训练</span></button>
   <button class="bn-item" data-page="plan"><span class="bn-ico">◔</span><span class="bn-lb">计划</span></button>
   <button class="bn-item" data-page="library"><span class="bn-ico">☰</span><span class="bn-lb">动作库</span></button>
   <button class="bn-item" data-page="track"><span class="bn-ico">↗</span><span class="bn-lb">记录</span></button>
-  <button class="bn-item" id="bnMore"><span class="bn-ico">⋯</span><span class="bn-lb">更多</span></button>
+  <button class="bn-item" id="bnMore" aria-haspopup="dialog" aria-controls="bnSheet" aria-expanded="false"><span class="bn-ico">⋯</span><span class="bn-lb">更多</span></button>
 </nav>
 <div class="bn-sheet-mask" id="bnSheetMask"></div>
-<div class="bn-sheet" id="bnSheet">
-  <div class="bn-sheet-head"><b>更多页面</b><button class="icon-btn" id="bnSheetClose">✕</button></div>
-  <div class="bn-sheet-profile"><label>当前档案</label><select id="bnProfileSel"></select></div>
+<div class="bn-sheet" id="bnSheet" role="dialog" aria-modal="true" aria-labelledby="bnSheetTitle" inert>
+  <div class="bn-sheet-head"><b id="bnSheetTitle">更多页面</b><button class="icon-btn" id="bnSheetClose" aria-label="关闭更多页面">✕</button></div>
+  <div class="bn-sheet-profile"><label for="bnProfileSel">当前档案</label><select id="bnProfileSel"></select></div>
   <button type="button" class="btn ghost" id="bnNewProfile">＋ 新建档案并填写问卷</button>
   <div class="bn-sheet-grid" id="bnSheetGrid"></div>
   <button class="btn ghost" id="bnAppUpdate" type="button">应用更新 <span id="moreAppVersion"></span></button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="js/figure.js?v=42"></script>
-<script src="js/motion.js?v=42"></script>
-<script src="js/exercises.js?v=42"></script>
-<script src="js/plan.js?v=42"></script>
-<script src="js/coach.js?v=42"></script>
-<script src="js/sync.js?v=42"></script>
-<script src="js/training-tools.js?v=42"></script>
-<script src="js/account.js?v=42"></script>
-<script src="js/plan-advisor.js?v=42"></script>
-<script src="js/equipment.js?v=42"></script>
-<script src="js/backup.js?v=42"></script>
-<script src="js/experience.js?v=42"></script>
-<script src="js/pilot.js?v=42"></script>
-<script src="js/app.js?v=42"></script>
+<script src="js/figure.js?v=43"></script>
+<script src="js/motion.js?v=43"></script>
+<script src="js/exercises.js?v=43"></script>
+<script src="js/plan.js?v=43"></script>
+<script src="js/coach.js?v=43"></script>
+<script src="js/sync.js?v=43"></script>
+<script src="js/training-tools.js?v=43"></script>
+<script src="js/account.js?v=43"></script>
+<script src="js/plan-advisor.js?v=43"></script>
+<script src="js/equipment.js?v=43"></script>
+<script src="js/backup.js?v=43"></script>
+<script src="js/experience.js?v=43"></script>
+<script src="js/pilot.js?v=43"></script>
+<script src="js/app.js?v=43"></script>
 </body>
 </html>
