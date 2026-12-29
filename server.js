@@ -118,6 +118,10 @@ async function handleApi(req, res, url) {
     }
   }
   if (req.method === 'GET' && p === '/api/ping') return json(res, 200, { ok: true, cloud: cloudReady, sync: 3, accounts: Accounts.ready, ai: Advisor.ready });
+  if (p === '/api/pilot') {
+    if (!Accounts.allowed('pilot:' + req.socket.remoteAddress, 120, 60000, res)) return json(res, 429, { ok:false });
+    return require('./pilot-server').handle(req, res, readBody, json);
+  }
   if (p.startsWith('/api/account/')) return Accounts.handle(req, res, p, readBody, json);
   if (p === '/api/plan-advisor' && req.method === 'POST') return Advisor.handle(req, res, readBody, json);
   if (!/^\/api\/(?:spaces(?:\/|$)|join$)/.test(p)) return json(res, 404, { error: 'not-found' });

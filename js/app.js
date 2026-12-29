@@ -1954,6 +1954,7 @@
     renderQuickLog();
     if (exerciseUsesBarbell(id)) renderPlateTool($('logPlateFields'), Number($('quickWeight').value));
     $('logModal').classList.add('open');
+    globalThis.Pilot?.track('start');
     $('logScroll').scrollTop = 0;
     logOverflow();
     document.body.classList.add('logging-workout');
@@ -2066,6 +2067,7 @@
     lastQuickSaveAt = Date.now();
     writeLog(date, sets, !!rec?.pain, rec?.painAt, rec, true);
     const saved = save();
+    if (saved) globalThis.Pilot?.track('set');
     if (clock) { clock.elapsed = 0; clock.done = false; saveSetClocks(); }
     const rx = dayRx(id, date);
     logContext.advance = logContext.focus && saved && !rec?.pain && sets.length >= rx.s;
@@ -2133,6 +2135,7 @@
     }
     const pain = $('logPain').checked;
     const existing = quickRecord();
+    const addedSet = sets.length > setsOfRecord(existing).length;
     if (existing || sets.length || pain) {
       if (sets.length || pain) writeLog(d, sets, pain, getPainAt(), existing, !!existing);
       else store.logs.splice(store.logs.indexOf(existing), 1);
@@ -2142,6 +2145,7 @@
     if (os > 0 || orr) store.rxov[id] = { s: os > 0 ? os : undefined, r: orr || undefined }; else delete store.rxov[id];
     const cal = Coach.calibrate(store);
     const saved = save();
+    if (saved && addedSet) globalThis.Pilot?.track('set');
     closeLog(); refreshAfterLog();
     const hit = cal.find(c => c.id === id);
     if (saved) toast(hit ? `已保存 · ${EX[id].name} 1RM 校准为 ${hit.v}kg` : '已保存，教练建议与容量已更新');
@@ -4217,7 +4221,7 @@
 
   /* ---------- 键盘：Escape 逐层关闭 ---------- */
   window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || $('pilotDialog').open) return;
     if ($('libModal').classList.contains('open')) { closeDemo(); return; }
     if ($('bnSheet').classList.contains('open')) { closeSheet(); return; }
     if ($('logModal').classList.contains('open')) { closeLog(); return; }

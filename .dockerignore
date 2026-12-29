@@ -3,6 +3,7 @@
 !server.js
 !account-server.js
 !advisor-server.js
+!pilot-server.js
 !config.js
 !openai-provider.js
 !index.html

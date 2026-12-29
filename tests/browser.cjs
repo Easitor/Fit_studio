@@ -11,6 +11,7 @@ for (const key of Object.keys(process.env)) {
   if (/^(FIT_|OPENAI_|SUPABASE_|SYNC_SECRET|HOST$|PORT$)/i.test(key)) delete process.env[key];
 }
 process.env.FIT_ACCOUNT_FILE = ':memory:';
+process.env.FIT_PILOT_FILE = ':memory:';
 process.env.FIT_AUTH_SECRET = randomUUID();
 const server = require('../server');
 
@@ -64,6 +65,9 @@ async function main() {
     });
     await pages.goto(prefix);
     await pages.click('#guideSkip');
+    await pages.click('[data-pilot]:visible');
+    assert.ok(await pages.isHidden('#pilotOptions') && await pages.isVisible('#pilotCloud'));
+    await pages.click('#pilotClose');
     await pages.click('.nav-item[data-page="sync"]');
     assert.ok(await pages.isHidden('#accountLogin') && await pages.isHidden('#legacySync'));
     assert.ok(await pages.isVisible('#pagesExport'));
@@ -72,6 +76,40 @@ async function main() {
     await pages.close();
     console.log('PASS GitHub Pages project path, local backup and no API probes');
     await require('./pilot.cjs')(browser);
+
+    const trial = await browser.newPage({viewport:{width:320,height:568}});
+    trial.setDefaultTimeout(7000);
+    const events = [];
+    trial.on('request', request => {
+      if (request.url() === origin + '/api/pilot') events.push(request.method() === 'POST' ? request.postDataJSON() : null);
+    });
+    await trial.goto(origin + '/?pilot=1');
+    assert.ok(await trial.isVisible('#pilotDialog') && await trial.isDisabled('#pilotJoin'));
+    assert.ok(await trial.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(events, []);
+    await trial.check('#pilotAdult');
+    await trial.click('#pilotJoin');
+    await trial.waitForSelector('#pilotStatus:text("已加入")');
+    await trial.click('#pilotClose');
+    await trial.click('#guideSkip');
+    await trial.locator('#weekStrip > *').first().click();
+    await trial.click('#btnStartWorkout');
+    await trial.click('#logQuickSave');
+    await trial.waitForFunction(() => JSON.parse(localStorage.getItem('fit_pilot_v1')).first > 0);
+    await trial.reload();
+    await trial.click('[data-pilot]:visible');
+    assert.match(await trial.textContent('#pilotStatus'), /首组已计入/);
+    await trial.click('#pilotLeave');
+    await trial.waitForSelector('#pilotStatus:text("已删除")');
+    assert.deepEqual(events.map(e => e.event), ['join','start','set','leave']);
+    for (const e of events) assert.deepEqual(Object.keys(e).sort(), ['event','token']);
+    assert.equal((await (await fetch(origin + '/api/pilot')).json()).joined,0);
+    await trial.goto(origin + '/?pilot=stats');
+    await trial.waitForSelector('#pilotCounts:text("样本不足")');
+    assert.match(await trial.textContent('#pilotCounts'), /加入 0/);
+    assert.equal(events.at(-1), null);
+    await trial.close();
+    console.log('PASS trial entry, consent, minimal payload and deletion');
 
     const gym = await open(1024, 576);
     await gym.locator('#weekStrip > *').first().click();
